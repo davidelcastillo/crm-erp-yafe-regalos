@@ -48,6 +48,8 @@ const mockBranchMovementCreate: jest.Mock = jest.fn();
 const mockTxBranchMovementCreateMany: jest.Mock = jest.fn(async () => ({ count: 0 }));
 const mockPedidoItemGroupBy: jest.Mock = jest.fn(async () => []);
 const mockExecuteRawUnsafe: jest.Mock = jest.fn(async () => undefined);
+// Escritura en lote del ajuste (bug del dueño: la salida con 31 productos).
+const mockExecuteRaw: jest.Mock = jest.fn(async () => 0);
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -86,6 +88,7 @@ jest.mock("@/lib/prisma", () => ({
           groupBy: (...args: unknown[]) => mockPedidoItemGroupBy(...args),
         },
         $executeRawUnsafe: (...args: unknown[]) => mockExecuteRawUnsafe(...args),
+        $executeRaw: (...args: unknown[]) => mockExecuteRaw(...args),
       };
       return callback(tx);
     }),
@@ -764,6 +767,8 @@ describe("ajustes de stock respetan lo reservado (R1)", () => {
     mockBranchFindFirst.mockResolvedValue({ id: 3, name: "Depósito", code: "DEP" });
     mockBranchMovementCreate.mockResolvedValue({});
     mockBranchInventoryUpsert.mockResolvedValue({ stock: 0 });
+    // El lote se escribe en una sola sentencia: la fila que se descuenta.
+    mockExecuteRaw.mockResolvedValue(1);
   });
 
   it("un ajuste EXIT sobre lo disponible se rechaza y no descuenta nada", async () => {
@@ -803,7 +808,7 @@ describe("ajustes de stock respetan lo reservado (R1)", () => {
     });
 
     expect(result.success).toBe(true);
-    expect(mockTxBranchInventoryUpdateMany).toHaveBeenCalledTimes(1);
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
   });
 
   it("una entrada no mira reservas: nunca saca unidades", async () => {
@@ -822,7 +827,7 @@ describe("ajustes de stock respetan lo reservado (R1)", () => {
     expect(result.success).toBe(true);
     // Ni lock ni consulta de reservas para una entrada.
     expect(mockPedidoItemGroupBy).not.toHaveBeenCalled();
-    expect(mockBranchInventoryUpsert).toHaveBeenCalledTimes(1);
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
   });
 
   it("adjustProductStock tampoco baja stock reservado", async () => {
@@ -909,5 +914,112 @@ describe("getProductsWithBranchStock (portada y variantes)", () => {
         }),
       })
     );
+  });
+});
+
+// ===========================================================================
+// Lotes grandes: el bug del dueño («se rompe en entrada/salida la salida
+// cuando fueron 31 productos»). El egreso hacía, dentro de una transacción
+// interactiva, un lock y un `updateMany` por producto: ~2 viajes por ítem
+// hasta el pooler remoto agotan los 5 s que Prisma da por defecto (P2028) y
+// el catch devuelve el error genérico. 31 ítems ≈ 65 viajes. El arreglo deja
+// una sola escritura por lote y un presupuesto de transacción explícito.
+// ===========================================================================
+describe("adjustBranchStockBatch: lote de 31 productos", () => {
+  const items = Array.from({ length: 31 }, (_, i) => ({ productId: 100 + i, quantity: 2 }));
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockBranchFindFirst.mockResolvedValue({ id: 3, name: "Depósito", code: "DEP" });
+    mockPedidoItemGroupBy.mockResolvedValue([]);
+    mockExecuteRaw.mockResolvedValue(items.length);
+    mockTxBranchMovementCreateMany.mockResolvedValue({ count: items.length });
+    mockTxBranchInventoryFindMany.mockResolvedValue(
+      items.map((item) => ({
+        productId: item.productId,
+        stock: 10,
+        product: { code: `P${item.productId}`, name: `Producto ${item.productId}`, price: 100 },
+      }))
+    );
+  });
+
+  it("una SALIDA de 31 productos descuenta el lote en un solo viaje", async () => {
+    const result = await adjustBranchStockBatch({
+      branchId: 3,
+      movementType: "EXIT",
+      items,
+      reference: "Salida grande",
+      performedBy: "test@feria.test",
+    });
+
+    expect(result.success).toBe(true);
+    // Un `updateMany` por producto era el viaje que agotaba la transacción.
+    expect(mockTxBranchInventoryUpdateMany).not.toHaveBeenCalled();
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
+    // Los 31 movimientos y las 31 filas del comprobante siguen completos.
+    expect(mockTxBranchMovementCreateMany).toHaveBeenCalledTimes(1);
+    expect(
+      (mockTxBranchMovementCreateMany.mock.calls[0][0] as { data: unknown[] }).data
+    ).toHaveLength(31);
+    expect(
+      (result.data as { receipt: { rows: unknown[] } }).receipt.rows
+    ).toHaveLength(31);
+  });
+
+  it("una ENTRADA de 31 productos tampoco escribe un upsert por producto", async () => {
+    const result = await adjustBranchStockBatch({
+      branchId: 3,
+      movementType: "ENTRY",
+      items,
+      performedBy: "test@feria.test",
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockBranchInventoryUpsert).not.toHaveBeenCalled();
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
+    expect(
+      (result.data as { receipt: { rows: unknown[] } }).receipt.rows
+    ).toHaveLength(31);
+  });
+
+  it("la transacción lleva presupuesto explícito en vez de los 5 s por defecto", async () => {
+    await adjustBranchStockBatch({
+      branchId: 3,
+      movementType: "EXIT",
+      items,
+      performedBy: "test@feria.test",
+    });
+
+    const { prisma: prismaMock } = jest.requireMock<{
+      prisma: { $transaction: jest.Mock };
+    }>("@/lib/prisma");
+    expect(prismaMock.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      timeout: 20_000,
+      maxWait: 10_000,
+    });
+  });
+
+  it("si una fila del lote se queda sin stock, nombra el producto y no escribe movimientos", async () => {
+    // El UPDATE condicional toca una fila menos: una no alcanzaba.
+    mockExecuteRaw.mockResolvedValue(items.length - 1);
+    mockTxBranchInventoryFindMany.mockResolvedValueOnce(
+      items.map((item) => ({
+        productId: item.productId,
+        stock: item.productId === 105 ? 1 : 10,
+        product: { name: item.productId === 105 ? "Campera" : `Producto ${item.productId}` },
+      }))
+    );
+
+    const result = await adjustBranchStockBatch({
+      branchId: 3,
+      movementType: "EXIT",
+      items,
+      performedBy: "test@feria.test",
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Stock insuficiente");
+    expect(result.error).toContain("Campera");
+    expect(mockTxBranchMovementCreateMany).not.toHaveBeenCalled();
   });
 });

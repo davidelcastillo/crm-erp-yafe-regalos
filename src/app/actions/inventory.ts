@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import type { StockMovementReceipt } from "@/lib/stock-movement-receipt";
 import { parseArray, parseObject } from "@/lib/parse-prisma";
+import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { 
@@ -760,6 +761,13 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
 }
 
 /**
+ * Presupuesto de la transacción del ajuste por lote. El default de Prisma son
+ * 5 s: con 31 productos, un viaje por ítem (lock + decremento) lo agotaba y el
+ * catch devolvía el error genérico (P2028). Mismo criterio que `purchase.ts`.
+ */
+const ADJUST_STOCK_TRANSACTION_TIMEOUT_MS = 20_000;
+
+/**
  * ENTRADA o SALIDA de stock de un lote de productos en UNA sucursal: la forma
  * auditable de corregir stock, porque cada línea deja su `BranchMovement`
  * (`ENTRY`/`EXIT`) y el historial del producto lo muestra.
@@ -776,113 +784,133 @@ export async function adjustBranchStockBatch(data: unknown) {
     const { branchId, movementType, items, reference, performedBy } =
       adjustStockBatchSchema.parse(data);
 
-    const result = await prisma.$transaction(async (tx) => {
-      const branch = await tx.branch.findFirst({
-        where: { id: branchId, isActive: true },
-        select: { id: true, name: true, code: true },
-      });
-      if (!branch) {
-        throw new Error("Sucursal inválida o inactiva");
-      }
-
-      // R1 (ADR §2.2): una SALIDA no puede llevarse unidades reservadas por un
-      // pedido. Va antes de la primera escritura, así el lote no queda a medias.
-      // La ENTRADA no mira reservas: nunca saca stock.
-      if (movementType === "EXIT") {
-        await verificarDisponible(tx, {
-          branchId,
-          items: items.map((item) => ({ productId: item.productId, cantidad: item.quantity })),
-          accion: "el ajuste",
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const branch = await tx.branch.findFirst({
+          where: { id: branchId, isActive: true },
+          select: { id: true, name: true, code: true },
         });
-      }
-
-      for (const item of items) {
-        if (movementType === "ENTRY") {
-          await tx.branchInventory.upsert({
-            where: { branchId_productId: { branchId, productId: item.productId } },
-            create: { branchId, productId: item.productId, stock: item.quantity },
-            update: { stock: { increment: item.quantity } },
-          });
-          continue;
+        if (!branch) {
+          throw new Error("Sucursal inválida o inactiva");
         }
 
-        // EXIT: decremento condicional, mismo criterio que registerSale: solo
-        // descuenta si hay stock suficiente, así no queda stock negativo.
-        const actualizado = await tx.branchInventory.updateMany({
-          where: {
+        // R1 (ADR §2.2): una SALIDA no puede llevarse unidades reservadas por un
+        // pedido. Va antes de la primera escritura, así el lote no queda a medias.
+        // La ENTRADA no mira reservas: nunca saca stock.
+        if (movementType === "EXIT") {
+          await verificarDisponible(tx, {
             branchId,
-            productId: item.productId,
-            stock: { gte: item.quantity },
-          },
-          data: { stock: { decrement: item.quantity } },
-        });
-        if (actualizado.count === 0) {
-          const producto = await tx.product.findUnique({
-            where: { id: item.productId },
-            select: { name: true },
+            items: items.map((item) => ({ productId: item.productId, cantidad: item.quantity })),
+            accion: "el ajuste",
           });
-          throw new Error(
-            `Stock insuficiente para "${producto?.name ?? item.productId}" en la sucursal seleccionada`
-          );
         }
-      }
 
-      // Motivo: la nota del usuario manda; si no hay, se usa el sentido (queda
-      // visible en el historial del producto).
-      const motivo = reference?.trim()
-        ? reference.trim()
-        : movementType === "ENTRY"
-          ? "ENTRADA"
-          : "SALIDA";
+        // Una sola sentencia para todo el lote: con un viaje por producto, 31
+        // ítems agotaban el presupuesto de la transacción (ver el comentario de
+        // `ADJUST_STOCK_TRANSACTION_TIMEOUT_MS`).
+        const lote = items.map(
+          (item) => Prisma.sql`(${branchId}::int, ${item.productId}::int, ${item.quantity}::int)`
+        );
+        if (movementType === "ENTRY") {
+          // `lastUpdated` es @updatedAt: en SQL crudo se escribe a mano, así que la
+          // fila lleva un cuarto valor (NOW()) además de sucursal, producto y stock.
+          const loteConFecha = items.map(
+            (item) =>
+              Prisma.sql`(${branchId}::int, ${item.productId}::int, ${item.quantity}::int, NOW())`
+          );
+          await tx.$executeRaw`
+            INSERT INTO "BranchInventory" ("branchId", "productId", "stock", "lastUpdated")
+            VALUES ${Prisma.join(loteConFecha)}
+            ON CONFLICT ("branchId", "productId")
+            DO UPDATE SET
+              "stock" = "BranchInventory"."stock" + EXCLUDED."stock",
+              "lastUpdated" = NOW()
+          `;
+        } else {
+          // EXIT: decremento condicional, mismo criterio que registerSale: solo
+          // descuenta si hay stock suficiente, así no queda stock negativo.
+          const descontadas = await tx.$executeRaw`
+            UPDATE "BranchInventory" AS bi
+            SET "stock" = bi."stock" - lote."quantity", "lastUpdated" = NOW()
+            FROM (VALUES ${Prisma.join(lote)}) AS lote("branchId", "productId", "quantity")
+            WHERE bi."branchId" = lote."branchId"
+              AND bi."productId" = lote."productId"
+              AND bi."stock" >= lote."quantity"
+          `;
+          if (descontadas !== items.length) {
+            // Camino raro (una fila no alcanzaba): una lectura para nombrarla.
+            const filas = await tx.branchInventory.findMany({
+              where: { branchId, productId: { in: items.map((i) => i.productId) } },
+              select: { productId: true, stock: true, product: { select: { name: true } } },
+            });
+            const stockPorId = new Map(filas.map((fila) => [fila.productId, fila]));
+            const sinStock = items.find(
+              (item) => (stockPorId.get(item.productId)?.stock ?? 0) < item.quantity
+            );
+            throw new Error(
+              `Stock insuficiente para "${sinStock ? (stockPorId.get(sinStock.productId)?.product.name ?? sinStock.productId) : "el lote"}" en la sucursal seleccionada`
+            );
+          }
+        }
 
-      await tx.branchMovement.createMany({
-        data: items.map((item) => ({
-          productId: item.productId,
+        // Motivo: la nota del usuario manda; si no hay, se usa el sentido (queda
+        // visible en el historial del producto).
+        const motivo = reference?.trim()
+          ? reference.trim()
+          : movementType === "ENTRY"
+            ? "ENTRADA"
+            : "SALIDA";
+
+        await tx.branchMovement.createMany({
+          data: items.map((item) => ({
+            productId: item.productId,
+            branchId,
+            movementType,
+            quantity: item.quantity,
+            reference: motivo,
+            performedBy,
+          })),
+        });
+
+        // Stock resultante de todo el lote en una sola lectura (sin N+1).
+        const stockFinal = await tx.branchInventory.findMany({
+          where: { branchId, productId: { in: items.map((i) => i.productId) } },
+          select: { productId: true, stock: true, product: { select: { code: true, name: true, price: true } } },
+        });
+        const stockPorProducto = new Map(stockFinal.map((f) => [f.productId, f.stock]));
+
+        // Mismo contrato aditivo que el traslado: sucursal y producto en el snapshot.
+        const receipt: StockMovementReceipt = {
+          movementType,
+          branchId,
+          date: new Date().toISOString(),
+          branchName: branch.name,
+          branchCode: branch.code,
+          reference: motivo,
+          rows: items.map((item) => {
+            const row = stockFinal.find((f) => f.productId === item.productId)!;
+            return {
+              productId: item.productId,
+              code: row.product.code, name: row.product.name, price: Number(row.product.price),
+              quantity: item.quantity, stock: row.stock,
+            };
+          }),
+        };
+
+        return {
           branchId,
           movementType,
-          quantity: item.quantity,
           reference: motivo,
-          performedBy,
-        })),
-      });
-
-      // Stock resultante de todo el lote en una sola lectura (sin N+1).
-      const stockFinal = await tx.branchInventory.findMany({
-        where: { branchId, productId: { in: items.map((i) => i.productId) } },
-        select: { productId: true, stock: true, product: { select: { code: true, name: true, price: true } } },
-      });
-      const stockPorProducto = new Map(stockFinal.map((f) => [f.productId, f.stock]));
-
-      // Mismo contrato aditivo que el traslado: sucursal y producto en el snapshot.
-      const receipt: StockMovementReceipt = {
-        movementType,
-        branchId,
-        date: new Date().toISOString(),
-        branchName: branch.name,
-        branchCode: branch.code,
-        reference: motivo,
-        rows: items.map((item) => {
-          const row = stockFinal.find((f) => f.productId === item.productId)!;
-          return {
+          receipt,
+          items: items.map((item) => ({
             productId: item.productId,
-            code: row.product.code, name: row.product.name, price: Number(row.product.price),
-            quantity: item.quantity, stock: row.stock,
-          };
-        }),
-      };
-
-      return {
-        branchId,
-        movementType,
-        reference: motivo,
-        receipt,
-        items: items.map((item) => ({
-          productId: item.productId,
-          quantity: item.quantity,
-          newStock: stockPorProducto.get(item.productId) ?? 0,
-        })),
-      };
-    });
+            quantity: item.quantity,
+            newStock: stockPorProducto.get(item.productId) ?? 0,
+          })),
+        };
+      },
+      { timeout: ADJUST_STOCK_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 }
+    );
 
     revalidatePath("/inventario");
     revalidatePath("/movimientos");

@@ -416,6 +416,33 @@ describe("createPrenda: alta completa", () => {
     expect(prisma.prendaPublicacion.createMany).not.toHaveBeenCalled();
   });
 
+  it("sin sucursal crea la prenda sin stock, sin ENTRY y sin comprobante", async () => {
+    const result = await createPrenda({ ...alta, branchId: undefined });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+
+    // Ni inventario ni movimiento: la cantidad y los talles son la ficha.
+    expect(prisma.branchInventory.create).not.toHaveBeenCalled();
+    expect(prisma.branchMovement.create).not.toHaveBeenCalled();
+    expect(result.data.receipt).toBeNull();
+    // La ficha se escribe igual, con sus filas de talle.
+    expect((prisma.prendaTalle.createMany as jest.Mock).mock.calls[0][0].data).toEqual([
+      { productId: 9, talle: "M", variante: "", cantidad: 1, fotoPosition: null },
+    ]);
+    // No se consulta ninguna sucursal.
+    expect(prisma.branch.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("sin sucursal el costo igual queda registrado como compra sin sucursal", async () => {
+    await createPrenda({ ...alta, branchId: undefined });
+
+    expect((prisma.purchase.create as jest.Mock).mock.calls[0][0].data).toEqual({
+      totalAmount: 4000,
+      branchId: null,
+    });
+  });
+
   it("un error de la transacción no devuelve éxito ni revalida", async () => {
     (prisma.$transaction as jest.Mock).mockRejectedValueOnce(new Error("boom"));
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});

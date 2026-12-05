@@ -106,6 +106,9 @@ describe("createPrenda (integración, base local)", () => {
     expect(resultado.success).toBe(true);
     if (!resultado.success) return;
     const { product, receipt } = resultado.data;
+    // Con sucursal el alta siempre devuelve su comprobante (sin sucursal sería null).
+    expect(receipt).not.toBeNull();
+    if (!receipt) throw new Error("El alta con sucursal tiene que devolver su comprobante");
     const productId = product.id;
 
     // Código del generador real, con el prefijo de la categoría (U8).

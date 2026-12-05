@@ -29,7 +29,7 @@ import {
 export interface PrendaFormProps {
   /** Con producto, el modal abre en edición de esa prenda. */
   prenda?: Product | null;
-  /** Sucursales activas: la prenda nace con su stock en una (solo en el alta). */
+  /** Sucursales activas: la prenda nace con su stock en una, o sin stock si no se elige (solo en el alta). */
   branches?: Array<{ id: number; name: string }>;
   onClose: () => void;
   onSuccess?: () => void;
@@ -49,7 +49,8 @@ type TalleFila = {
 /**
  * Alta y edición de prenda (U3): bottom-sheet con la ficha completa de la ropa
  * —talle, categoría y condición creables, estilos, medidas, costo, «publicada
- * en»— y el stock inicial en una sucursal.
+ * en»— y el stock inicial en una sucursal, que ahora es **opcional** (sin
+ * sucursal la prenda se crea sin stock, como el alta de productos).
  *
  * El código (`PK…`) lo genera el servidor: en el alta se avisa y en la edición
  * se muestra de solo lectura. La cantidad desaparece cuando la prenda es única
@@ -540,9 +541,7 @@ export function PrendaForm({ prenda, branches = [], onClose, onSuccess }: Prenda
                     ? "Elegí la categoría de prenda"
                     : condicionId === null
                       ? "Elegí la condición"
-                      : !isEdit && branchId === null
-                        ? "Elegí la sucursal"
-                        : null;
+                      : null;
     if (faltante) {
       setError(faltante);
       return;
@@ -583,7 +582,8 @@ export function PrendaForm({ prenda, branches = [], onClose, onSuccess }: Prenda
 
     const resultado = await createPrenda({
       ...payload,
-      branchId: branchId as number,
+      // Sin sucursal no viaja: la prenda se crea sin stock ni comprobante.
+      ...(branchId !== null ? { branchId } : {}),
     });
     setGuardando(false);
 
@@ -657,7 +657,7 @@ export function PrendaForm({ prenda, branches = [], onClose, onSuccess }: Prenda
               {enPasoSucursal
                 ? "Paso 1 de 2 · Elegí la sucursal"
                 : !isEdit
-                  ? `Paso 2 de 2 · ${sucursalElegida ?? "Sucursal"}`
+                  ? `Paso 2 de 2 · ${sucursalElegida ?? "Sin sucursal"}`
                   : "Ropa second hand o nueva: ficha, medidas y stock en una sucursal."}
             </p>
             {!isEdit && !enPasoSucursal && (
@@ -699,12 +699,21 @@ export function PrendaForm({ prenda, branches = [], onClose, onSuccess }: Prenda
                   onChange={setBranchId}
                   label="Sucursal donde entra la prenda"
                   columns={2}
+                  emptyLabel="No hay sucursales activas: la prenda se crea sin stock"
                 />
-                {branchId === null && (
-                  <p className="text-center text-sm text-ink-muted">
-                    Elegí la sucursal para continuar.
-                  </p>
-                )}
+                {/* La sucursal es opcional, igual que en el alta de productos. */}
+                <button
+                  type="button"
+                  aria-pressed={branchId === null}
+                  onClick={() => setBranchId(null)}
+                  className={`w-full min-h-[44px] rounded-2xl bg-surface px-4 py-3 text-left text-sm font-medium transition-all touch-manipulation ${
+                    branchId === null
+                      ? "border-2 border-accent ring-2 ring-accent/40 text-ink"
+                      : "border border-hairline text-ink-muted"
+                  }`}
+                >
+                  Sin sucursal: la prenda se crea sin stock
+                </button>
               </div>
             ) : (
               <>
@@ -1238,7 +1247,6 @@ export function PrendaForm({ prenda, branches = [], onClose, onSuccess }: Prenda
                 <button
                   type="button"
                   onClick={() => setPaso(2)}
-                  disabled={branchId === null}
                   className="btn btn-primary flex-1"
                 >
                   Continuar

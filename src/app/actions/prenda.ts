@@ -76,7 +76,8 @@ async function taxonomiasInactivas(datos: {
  * transacción. El código (`RP…`/`RPI…`/`RPH…`) lo genera el servidor a partir del
  * prefijo de SU categoría, bajo el lock de ese prefijo; nunca lo manda el
  * cliente. El ingreso deja su movimiento `ENTRY` y el comprobante que consume
- * el panel del alta masiva.
+ * el panel del alta masiva; **sin sucursal no hay stock, `ENTRY` ni comprobante**
+ * (la cantidad y los talles son la ficha de la prenda).
  */
 export async function createPrenda(data: unknown) {
   try {
@@ -87,11 +88,16 @@ export async function createPrenda(data: unknown) {
     // S1: la cantidad total se deriva de las filas de talle, nunca la manda el cliente.
     const cantidadTotal = parsed.talles.reduce((suma, fila) => suma + fila.cantidad, 0);
 
-    const branch = await prisma.branch.findFirst({
-      where: { id: parsed.branchId, isActive: true },
-      select: { id: true, name: true, code: true },
-    });
-    if (!branch) return { success: false as const, error: "Sucursal inválida o inactiva" };
+    const branch =
+      parsed.branchId === undefined
+        ? null
+        : await prisma.branch.findFirst({
+            where: { id: parsed.branchId, isActive: true },
+            select: { id: true, name: true, code: true },
+          });
+    if (parsed.branchId !== undefined && !branch) {
+      return { success: false as const, error: "Sucursal inválida o inactiva" };
+    }
 
     // U8: el prefijo del código viene de la categoría elegida (RP/RPI/RPH…),
     // inmune a la entrada del cliente. Se lee antes de la transacción: el
@@ -183,51 +189,56 @@ export async function createPrenda(data: unknown) {
         });
       }
 
-      const inventario = await tx.branchInventory.create({
-        data: { branchId: branch.id, productId: product.id, stock: cantidadTotal },
-        select: { stock: true },
-      });
+      // Sin sucursal no hay inventario ni ingreso: la cantidad es la ficha.
+      let receipt: StockMovementReceipt | null = null;
+      if (branch) {
+        const inventario = await tx.branchInventory.create({
+          data: { branchId: branch.id, productId: product.id, stock: cantidadTotal },
+          select: { stock: true },
+        });
 
-      // La cantidad siempre es ≥ 1, así que el alta deja siempre su ingreso.
-      await tx.branchMovement.create({
-        data: {
-          productId: product.id,
-          branchId: branch.id,
+        // La cantidad siempre es ≥ 1, así que el alta deja siempre su ingreso.
+        await tx.branchMovement.create({
+          data: {
+            productId: product.id,
+            branchId: branch.id,
+            movementType: "ENTRY",
+            quantity: cantidadTotal,
+            reference: PRENDA_ENTRY_REFERENCE,
+            // `performedBy` es obligatorio: sin email queda un responsable explícito.
+            performedBy: auth.email || "sistema",
+          },
+        });
+
+        receipt = {
           movementType: "ENTRY",
-          quantity: cantidadTotal,
+          branchId: branch.id,
+          date: new Date().toISOString(),
+          branchName: branch.name,
+          branchCode: branch.code,
           reference: PRENDA_ENTRY_REFERENCE,
-          // `performedBy` es obligatorio: sin email queda un responsable explícito.
-          performedBy: auth.email || "sistema",
-        },
-      });
+          rows: [
+            {
+              productId: product.id,
+              code: product.code,
+              name: product.name,
+              price: Number(product.price),
+              quantity: cantidadTotal,
+              // Saldo confirmado por la transacción, no supuesto.
+              stock: inventario.stock,
+            },
+          ],
+        };
+      }
 
       // S2: con costo > 0, la compra del alta se registra en la misma
       // transacción (solo el registro: el ENTRY de arriba ya ingresó el stock).
+      // Sin sucursal la compra queda con `branchId` null, como en el alta de producto.
       if (parsed.costo > 0) {
-        await registrarCompraDelAlta(tx, branch.id, [
+        await registrarCompraDelAlta(tx, branch?.id ?? null, [
           { productId: product.id, price: parsed.costo, quantity: cantidadTotal },
         ]);
       }
-
-      const receipt: StockMovementReceipt = {
-        movementType: "ENTRY",
-        branchId: branch.id,
-        date: new Date().toISOString(),
-        branchName: branch.name,
-        branchCode: branch.code,
-        reference: PRENDA_ENTRY_REFERENCE,
-        rows: [
-          {
-            productId: product.id,
-            code: product.code,
-            name: product.name,
-            price: Number(product.price),
-            quantity: cantidadTotal,
-            // Saldo confirmado por la transacción, no supuesto.
-            stock: inventario.stock,
-          },
-        ],
-      };
 
       return {
         product: {

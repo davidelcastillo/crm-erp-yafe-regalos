@@ -129,14 +129,16 @@ const camposPrenda = {
 };
 
 /**
- * Alta. La sucursal es obligatoria (C5: el mockup no la muestra, el modelo la
- * necesita) y la cantidad total se deriva de las filas de talle (S1): una
- * prenda única lleva un solo talle, sin variante y con cantidad 1.
+ * Alta. La sucursal es **opcional**, igual que el alta de productos: sin
+ * sucursal la prenda nace sin stock, sin movimiento `ENTRY` y sin comprobante
+ * (la cantidad y los talles son la ficha, no inventario). La cantidad total se
+ * deriva de las filas de talle (S1): una prenda única lleva un solo talle, sin
+ * variante y con cantidad 1.
  */
 export const createPrendaSchema = z
   .object({
     ...camposPrenda,
-    branchId: idRequerido("Sucursal inválida"),
+    branchId: z.number().int().positive("Sucursal inválida").optional(),
   })
   .superRefine((data, ctx) => {
     // El array vacío ya lo reporta `min(1)`: acá no se duplica.

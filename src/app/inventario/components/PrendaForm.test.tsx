@@ -214,6 +214,44 @@ describe("PrendaForm: alta", () => {
     expect(screen.queryByRole("button", { name: /crear prenda/i })).not.toBeInTheDocument();
   });
 
+  it("en el paso 1 ofrece «Sin sucursal» y deja continuar sin elegir ninguna", async () => {
+    renderAlta();
+    await esperarOpciones();
+
+    fireEvent.click(screen.getByRole("button", { name: /sin sucursal/i }));
+    fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
+
+    expect(await screen.findByText(/paso 2 de 2 · sin sucursal/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /crear prenda/i })).toBeInTheDocument();
+  });
+
+  it("sin sucursal el payload del alta no lleva branchId", async () => {
+    mockCreate.mockResolvedValue({
+      success: true,
+      data: { product: { id: 9, code: "PK000", name: "Campera", price: 12000 }, receipt: null },
+    } as never);
+    renderAlta();
+    await esperarOpciones();
+
+    fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
+    await esperarFicha();
+    fireEvent.change(screen.getByLabelText(/^nombre/i), { target: { value: "Campera de jean" } });
+    fireEvent.change(screen.getByLabelText(/precio de venta/i), { target: { value: "12000" } });
+    fireEvent.change(screen.getByLabelText(/^costo/i), { target: { value: "4000" } });
+    fireEvent.change(screen.getByLabelText(/^talle/i), { target: { value: "M" } });
+    fireEvent.change(screen.getByLabelText(/categoría de prenda/i), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText(/^condición/i), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: /crear prenda/i }));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(mockCreate.mock.calls[0][0]).not.toHaveProperty("branchId");
+    // Sin inventario no hay comprobante: se cierra con el aviso de creada.
+    expect(screen.queryByText("Ingreso registrado")).not.toBeInTheDocument();
+    expect(mockSwal).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Prenda creada" })
+    );
+  });
+
   it("no envía sin los campos obligatorios y avisa qué falta", async () => {
     renderAlta();
     await esperarOpciones();
