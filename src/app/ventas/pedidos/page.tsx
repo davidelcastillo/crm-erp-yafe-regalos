@@ -15,6 +15,7 @@ import {
   registrarSena,
 } from "@/app/actions/pedido";
 import { getCanalVentaOptions } from "@/app/actions/prendaTaxonomy";
+import { TaxonomiasModal } from "@/app/inventario/components/TaxonomiasModal";
 import { getProducts } from "@/app/actions/product";
 import { PedidoForm, type PedidoProducto } from "./components/PedidoForm";
 import { CobrarPedidoModal } from "./components/CobrarPedidoModal";
@@ -474,6 +475,7 @@ export default function PedidosPage() {
   });
   const [canales, setCanales] = useState<Array<{ id: number; name: string }>>([]);
   const [canal, setCanal] = useState("");
+  const [canalesOpen, setCanalesOpen] = useState(false);
   const [productos, setProductos] = useState<PedidoProducto[]>([]);
   const [tab, setTab] = useState<Estado>("RESERVADO");
   const [formOpen, setFormOpen] = useState(false);
@@ -573,7 +575,7 @@ export default function PedidosPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [branchId]);
+  }, [branchId, reloadKey]);
 
   const verMas = async (estado: Estado) => {
     const actuales = columnas[estado];
@@ -670,10 +672,29 @@ export default function PedidosPage() {
         <PageHeader
           title="Pedidos"
           actions={
-            <button type="button" onClick={() => setFormOpen(true)} className="btn btn-primary">
-              Nuevo pedido
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCanalesOpen(true)}
+                className="btn btn-ghost"
+                aria-label="Administrar canales de venta"
+              >
+                Canales
+              </button>
+              <button type="button" onClick={() => setFormOpen(true)} className="btn btn-primary">
+                Nuevo pedido
+              </button>
+            </div>
           }
+        />
+
+        <TaxonomiasModal
+          open={canalesOpen}
+          onClose={() => {
+            setCanalesOpen(false);
+            // `bump` re-corre el efecto que carga los chips de canal.
+            bump();
+          }}
         />
 
         {/* Filtro de canal en chips, como los tabs de los mockups: no un select
