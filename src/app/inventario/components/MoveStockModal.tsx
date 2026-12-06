@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {
   moveStockBatchBetweenBranches,
   getBranchInventory,
+  getCombinacionesDisponibles,
 } from "@/app/actions/inventory";
 import Swal from "sweetalert2";
 import { BranchPicker } from "@/components/ui/BranchPicker";
@@ -30,6 +31,17 @@ type MovableProduct = {
 };
 type Step = 1 | 2;
 
+/** Combinación (talle + variante) con el stock del producto, no el de la sucursal. */
+type Combinacion = { talle: string; variante?: string | null; stock: number };
+
+const claveCombo = (productId: number, c: Combinacion) =>
+  `${productId}:${c.talle}:${c.variante ?? ""}`;
+
+const nombreCombo = (c: Combinacion) =>
+  c.variante ? `Talle ${c.talle} · ${c.variante}` : `Talle ${c.talle}`;
+
+const numero = (valor: string | undefined) => parseInt(valor ?? "", 10) || 0;
+
 export const MoveStockModal = ({
   open,
   onClose,
@@ -45,6 +57,9 @@ export const MoveStockModal = ({
   const [busqueda, setBusqueda] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [quantities, setQuantities] = useState<Record<number, string>>({});
+  /** Por producto: sus combinaciones. Vacío = prenda sin talles (campo único). */
+  const [combinaciones, setCombinaciones] = useState<Record<number, Combinacion[]>>({});
+  const [comboCantidades, setComboCantidades] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
   const [loadingOrigin, setLoadingOrigin] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,12 +86,10 @@ export const MoveStockModal = ({
   const summary = useMemo(
     () => ({
       count: selectedRows.length,
-      total: selectedRows.reduce(
-        (acc, p) => acc + (parseInt(quantities[p.id], 10) || 0),
-        0
-      ),
+      total: selectedRows.reduce((acc, p) => acc + cantidadDe(p), 0),
     }),
-    [selectedRows, quantities]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `cantidadDe` lee estos mismos estados
+    [selectedRows, quantities, combinaciones, comboCantidades]
   );
 
   const summaryText = `${summary.count} ${
@@ -87,6 +100,32 @@ export const MoveStockModal = ({
   const rowErrors = useMemo(() => {
     const errors: Record<number, string> = {};
     for (const p of selectedRows) {
+      const combos = combinaciones[p.id] ?? [];
+      if (combos.length > 0) {
+        // Prenda con talles: la cantidad va por combinación.
+        const pedidas = combos.filter(
+          (c) => numero(comboCantidades[claveCombo(p.id, c)]) > 0
+        );
+        if (pedidas.length === 0) {
+          errors[p.id] = "Poné la cantidad de al menos un talle";
+          continue;
+        }
+        const excedida = pedidas.find(
+          (c) => numero(comboCantidades[claveCombo(p.id, c)]) > c.stock
+        );
+        if (excedida) {
+          errors[p.id] = `La combinación "${nombreCombo(excedida)}" no tiene stock suficiente (${excedida.stock})`;
+          continue;
+        }
+        const total = pedidas.reduce(
+          (acc, c) => acc + numero(comboCantidades[claveCombo(p.id, c)]),
+          0
+        );
+        if (total > p.stock) {
+          errors[p.id] = `Las cantidades superan el stock de la sucursal (${p.stock})`;
+        }
+        continue;
+      }
       const q = quantities[p.id];
       if (q === undefined || q === "") {
         errors[p.id] = "Ingresá una cantidad";
@@ -102,7 +141,7 @@ export const MoveStockModal = ({
       }
     }
     return errors;
-  }, [selectedRows, quantities]);
+  }, [selectedRows, quantities, combinaciones, comboCantidades]);
 
   const isValid =
     selectedRows.length > 0 &&
@@ -145,10 +184,45 @@ export const MoveStockModal = ({
         delete next[id];
         return next;
       });
+      setComboCantidades((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).filter(([clave]) => !clave.startsWith(`${id}:`))
+        )
+      );
     } else {
       setSelectedIds([...selectedIds, id]);
+      void cargarCombinaciones(id);
     }
   };
+
+  /**
+   * Las combinaciones se piden al elegir el producto. La lectura es por producto
+   * (no por sucursal), así que el stock que devuelve es el del sistema: la UI no
+   * lo atribuye a la sucursal.
+   */
+  const cargarCombinaciones = async (productId: number) => {
+    if (sourceBranchId === null || combinaciones[productId]) return;
+    const res = await getCombinacionesDisponibles({ branchId: sourceBranchId, productId });
+    setCombinaciones((prev) => ({
+      ...prev,
+      [productId]: res.success ? (res.data as Combinacion[]) : [],
+    }));
+    if (!res.success) setError(res.error ?? "Error al obtener las combinaciones del producto");
+  };
+
+  const handleComboCantidad = (productId: number, c: Combinacion, value: string) => {
+    setComboCantidades((prev) => ({ ...prev, [claveCombo(productId, c)]: value }));
+  };
+
+  /** Unidades de la fila: por combinación si la prenda tiene talles, si no la cantidad única. */
+  function cantidadDe(p: MovableProduct) {
+    const combos = combinaciones[p.id] ?? [];
+    if (combos.length === 0) return numero(quantities[p.id]);
+    return combos.reduce(
+      (acc, c) => acc + numero(comboCantidades[claveCombo(p.id, c)]),
+      0
+    );
+  }
 
   const handleQuantityChange = (id: number, value: string) => {
     setQuantities((prev) => ({ ...prev, [id]: value }));
@@ -176,10 +250,21 @@ export const MoveStockModal = ({
         sourceBranchId,
         destBranchId,
         performedBy: "admin", // TODO: desde auth context (igual que el código actual)
-        items: selectedRows.map((p) => ({
-          productId: p.id,
-          quantity: parseInt(quantities[p.id], 10),
-        })),
+        items: selectedRows.flatMap((p) => {
+          const combos = combinaciones[p.id] ?? [];
+          if (combos.length === 0) {
+            return [{ productId: p.id, quantity: numero(quantities[p.id]) }];
+          }
+          // Una fila del lote por combinación con cantidad (producto+talle+variante es la clave).
+          return combos
+            .map((c) => ({
+              productId: p.id,
+              quantity: numero(comboCantidades[claveCombo(p.id, c)]),
+              talle: c.talle,
+              variante: c.variante || undefined,
+            }))
+            .filter((item) => item.quantity > 0);
+        }),
       };
       const res = await moveStockBatchBetweenBranches(payload);
       if (res.success && res.data) {
@@ -320,49 +405,92 @@ export const MoveStockModal = ({
                   </p>
                 ) : (
                   <div className="space-y-2 max-h-60 overflow-y-auto">
-                    {visibles.map((p) => (
+                    {visibles.map((p) => {
+                      const combos = combinaciones[p.id] ?? [];
+                      return (
                       <div
                         key={p.id}
-                        className="flex items-center gap-3 p-3 min-h-[44px] rounded-xl hover:bg-surface-soft transition-colors"
+                        className="p-3 rounded-xl hover:bg-surface-soft transition-colors"
                       >
-                        <input
-                          type="checkbox"
-                          id={`ms-check-${p.id}`}
-                          checked={selectedIds.includes(p.id)}
-                          onChange={() => toggleSelection(p.id)}
-                          aria-label={`Seleccionar ${p.name}`}
-                          className="w-5 h-5 accent-accent"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <label
-                            htmlFor={`ms-check-${p.id}`}
-                            className="block text-sm font-medium text-ink truncate cursor-pointer"
-                          >
-                            {p.name}
-                          </label>
-                          <span className="block text-xs text-ink-muted">
-                            Stock: {p.stock}
-                          </span>
-                          {rowErrors[p.id] && (
-                            <span className="block text-xs text-error mt-1">
-                              {rowErrors[p.id]}
+                        <div className="flex items-center gap-3 min-h-[44px]">
+                          <input
+                            type="checkbox"
+                            id={`ms-check-${p.id}`}
+                            checked={selectedIds.includes(p.id)}
+                            onChange={() => toggleSelection(p.id)}
+                            aria-label={`Seleccionar ${p.name}`}
+                            className="w-5 h-5 accent-accent"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <label
+                              htmlFor={`ms-check-${p.id}`}
+                              className="block text-sm font-medium text-ink truncate cursor-pointer"
+                            >
+                              {p.name}
+                            </label>
+                            <span className="block text-xs text-ink-muted">
+                              Stock: {p.stock}
                             </span>
+                            {rowErrors[p.id] && (
+                              <span className="block text-xs text-error mt-1">
+                                {rowErrors[p.id]}
+                              </span>
+                            )}
+                          </div>
+                          {combos.length === 0 && (
+                            <input
+                              type="number"
+                              min={1}
+                              max={p.stock}
+                              value={quantities[p.id] ?? ""}
+                              onChange={(e) =>
+                                handleQuantityChange(p.id, e.target.value)
+                              }
+                              disabled={!selectedIds.includes(p.id) || pending}
+                              aria-label={`Cantidad ${p.name}`}
+                              className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
+                            />
                           )}
                         </div>
-                        <input
-                          type="number"
-                          min={1}
-                          max={p.stock}
-                          value={quantities[p.id] ?? ""}
-                          onChange={(e) =>
-                            handleQuantityChange(p.id, e.target.value)
-                          }
-                          disabled={!selectedIds.includes(p.id) || pending}
-                          aria-label={`Cantidad ${p.name}`}
-                          className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
-                        />
+
+                        {/* Prenda con talles: una cantidad por combinación. El stock
+                            es el del producto en todo el sistema, no el de la sucursal. */}
+                        {combos.length > 0 && (
+                          <div className="mt-2 ml-8 space-y-1">
+                            <p className="text-xs text-ink-muted">
+                              Elegí la cantidad de cada talle. El stock por talle es el total del
+                              producto, no de esta sucursal.
+                            </p>
+                            {combos.map((c) => (
+                              <div
+                                key={claveCombo(p.id, c)}
+                                className="flex items-center gap-3 min-h-[44px]"
+                              >
+                                <span className="flex-1 min-w-0 truncate text-sm text-ink-body">
+                                  {nombreCombo(c)}
+                                </span>
+                                <span className="text-xs text-ink-muted tabular-nums">
+                                  {c.stock} u.
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={c.stock}
+                                  value={comboCantidades[claveCombo(p.id, c)] ?? ""}
+                                  onChange={(e) =>
+                                    handleComboCantidad(p.id, c, e.target.value)
+                                  }
+                                  disabled={!selectedIds.includes(p.id) || pending}
+                                  aria-label={`Cantidad ${nombreCombo(c)} de ${p.name}`}
+                                  className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -389,7 +517,7 @@ export const MoveStockModal = ({
                       >
                         <span className="min-w-0 truncate">{p.name}</span>
                         <span className="shrink-0 tabular-nums">
-                          ×{parseInt(quantities[p.id], 10) || 0}
+                          ×{cantidadDe(p)}
                         </span>
                       </li>
                     ))}

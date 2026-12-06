@@ -19,11 +19,16 @@ jest.mock("sweetalert2", () => ({
 jest.mock("@/app/actions/inventory", () => ({
   adjustBranchStockBatch: jest.fn(),
   getProductsWithBranchStock: jest.fn(),
+  getCombinacionesDisponibles: jest.fn(),
 }));
 
 jest.mock("@/actions/auth", () => ({ getUser: jest.fn() }));
 
-import { adjustBranchStockBatch, getProductsWithBranchStock } from "@/app/actions/inventory";
+import {
+  adjustBranchStockBatch,
+  getProductsWithBranchStock,
+  getCombinacionesDisponibles,
+} from "@/app/actions/inventory";
 import { getUser } from "@/actions/auth";
 
 const mockAjustar = adjustBranchStockBatch as jest.MockedFunction<
@@ -33,6 +38,9 @@ const mockProductos = getProductsWithBranchStock as jest.MockedFunction<
   typeof getProductsWithBranchStock
 >;
 const mockGetUser = getUser as jest.MockedFunction<typeof getUser>;
+const mockGetCombos = getCombinacionesDisponibles as jest.MockedFunction<
+  typeof getCombinacionesDisponibles
+>;
 
 const branches = [
   { id: 1, name: "Principal" },
@@ -76,6 +84,8 @@ beforeEach(() => {
   // El orden elegido se recuerda en el navegador: cada caso arranca limpio.
   window.localStorage.clear();
   mockProductos.mockResolvedValue({ success: true, data: productos } as never);
+  // Sin talles (lista vacía) la fila conserva el campo de cantidad de siempre.
+  mockGetCombos.mockResolvedValue({ success: true, data: [] } as never);
   mockAjustar.mockResolvedValue({ success: true, data: { receipt: { movementType: "ENTRY", date: "2026-08-06T18:30:00.000Z", branchName: "Principal", branchCode: "PRI", reference: "Conteo físico", rows: [] } } } as never);
   mockGetUser.mockResolvedValue({ email: "admin@feriaconexx.com" });
 });
@@ -275,5 +285,97 @@ describe("StockAdjustmentModal — orden de la lista", () => {
     fireEvent.click(screen.getByRole("button", { name: "Última modificación" }));
 
     expect(nombres()).toEqual(["Seleccionar Nuevo", "Seleccionar Viejo"]);
+  });
+});
+
+/**
+ * S2 del dueño: una prenda con talles no puede entrar ni salir sin decir de qué
+ * combinación salen las unidades. La prenda sin talles sigue igual.
+ */
+describe("StockAdjustmentModal — prendas con talles", () => {
+  const combinaciones = [
+    { talle: "20", variante: null, stock: 4 },
+    { talle: "24", variante: "rojo", stock: 2 },
+  ];
+
+  beforeEach(() => {
+    mockGetCombos.mockImplementation(async (data: unknown) => {
+      const { productId } = data as { productId: number };
+      return { success: true, data: productId === 1 ? combinaciones : [] } as never;
+    });
+  });
+
+  it("pide la cantidad por combinación y manda talle y variante", async () => {
+    renderModal();
+    await irAlPaso2("Entrada");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar Producto A" }));
+    expect(mockGetCombos).toHaveBeenCalledWith({ branchId: 1, productId: 1 });
+
+    fireEvent.change(await screen.findByLabelText("Cantidad Talle 20 de Producto A"), {
+      target: { value: "3" },
+    });
+    fireEvent.change(screen.getByLabelText("Cantidad Talle 24 · rojo de Producto A"), {
+      target: { value: "1" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Registrar entrada" }));
+
+    await waitFor(() => {
+      expect(mockAjustar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          branchId: 1,
+          movementType: "ENTRY",
+          items: [
+            { productId: 1, quantity: 3, talle: "20", variante: undefined },
+            { productId: 1, quantity: 1, talle: "24", variante: "rojo" },
+          ],
+        })
+      );
+    });
+  });
+
+  it("muestra el stock por talle sin atribuirlo a la sucursal", async () => {
+    renderModal();
+    await irAlPaso2("Entrada");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar Producto A" }));
+
+    expect(await screen.findByLabelText("Cantidad Talle 20 de Producto A")).toBeInTheDocument();
+    expect(screen.getByText(/total del producto, no de esta sucursal/i)).toBeInTheDocument();
+    // La prenda sin talles conserva el campo de cantidad de siempre.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar Producto B" }));
+    expect(screen.getByLabelText("Cantidad Producto B")).toBeInTheDocument();
+  });
+
+  it("en salida no deja pedir más unidades que las de la combinación", async () => {
+    renderModal();
+    await irAlPaso2("Salida");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar Producto A" }));
+    fireEvent.change(await screen.findByLabelText("Cantidad Talle 24 · rojo de Producto A"), {
+      target: { value: "3" },
+    });
+
+    expect(
+      screen.getByText(/la combinación "talle 24 · rojo" no tiene stock suficiente \(2\)/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Cantidad Talle 24 · rojo de Producto A"), {
+      target: { value: "2" },
+    });
+    expect(screen.getByRole("button", { name: "Siguiente" })).toBeEnabled();
+  });
+
+  it("sin cantidad en ninguna combinación no deja avanzar", async () => {
+    renderModal();
+    await irAlPaso2("Entrada");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar Producto A" }));
+
+    expect(await screen.findByText(/poné la cantidad de al menos un talle/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
   });
 });

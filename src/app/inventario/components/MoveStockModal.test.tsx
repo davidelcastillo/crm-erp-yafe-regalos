@@ -8,6 +8,7 @@ import type { MoveStockModalProps } from "./MoveStockModal";
 jest.mock("@/app/actions/inventory", () => ({
   moveStockBatchBetweenBranches: jest.fn(),
   getBranchInventory: jest.fn(),
+  getCombinacionesDisponibles: jest.fn(),
 }));
 
 jest.mock("sweetalert2", () => ({
@@ -17,6 +18,7 @@ jest.mock("sweetalert2", () => ({
 import {
   moveStockBatchBetweenBranches,
   getBranchInventory,
+  getCombinacionesDisponibles,
 } from "@/app/actions/inventory";
 import Swal from "sweetalert2";
 
@@ -25,6 +27,9 @@ const mockMoveBatch = moveStockBatchBetweenBranches as jest.MockedFunction<
 >;
 const mockGetBranchInventory = getBranchInventory as jest.MockedFunction<
   typeof getBranchInventory
+>;
+const mockGetCombos = getCombinacionesDisponibles as jest.MockedFunction<
+  typeof getCombinacionesDisponibles
 >;
 const mockSwalFire = Swal.fire as unknown as jest.Mock;
 
@@ -92,6 +97,8 @@ beforeEach(() => {
   // El orden elegido se recuerda en el navegador: cada caso arranca limpio.
   window.localStorage.clear();
   mockGetBranchInventory.mockResolvedValue({ success: true, data: productOptions } as never);
+  // Sin talles (lista vacía) la fila conserva el campo de cantidad de siempre.
+  mockGetCombos.mockResolvedValue({ success: true, data: [] } as never);
   mockMoveBatch.mockResolvedValue({
     success: true,
     data: {
@@ -420,5 +427,122 @@ describe("MoveStockModal", () => {
     fireEvent.click(screen.getByRole("dialog"));
 
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * S2 del dueño: «tengo una pollera en talle 20 y 24 y quiero hacer el movimiento
+ * de stock entre sucursales… solo me deja seleccionar la cantidad». La prenda
+ * con talles pide la cantidad por combinación; el servidor la exige.
+ */
+describe("MoveStockModal — prendas con talles", () => {
+  const combinaciones = [
+    { talle: "20", variante: null, stock: 4 },
+    { talle: "24", variante: "rojo", stock: 2 },
+  ];
+
+  beforeEach(() => {
+    mockGetCombos.mockImplementation(async (data: unknown) => {
+      const { productId } = data as { productId: number };
+      return { success: true, data: productId === 1 ? combinaciones : [] } as never;
+    });
+  });
+
+  it("pide la cantidad por combinación y manda talle y variante", async () => {
+    renderModal();
+    await goToStep2();
+    elegirDestino();
+
+    await selectProduct("Producto A");
+
+    expect(mockGetCombos).toHaveBeenCalledWith({ branchId: 1, productId: 1 });
+
+    const talle20 = await screen.findByLabelText("Cantidad Talle 20 de Producto A");
+    // La prenda con talles ya no tiene un único campo de cantidad.
+    expect(screen.queryByLabelText(/^Cantidad Producto A$/i)).not.toBeInTheDocument();
+
+    fireEvent.change(talle20, { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Cantidad Talle 24 · rojo de Producto A"), {
+      target: { value: "2" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /mover stock/i }));
+
+    await waitFor(() => {
+      expect(mockMoveBatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          items: [
+            { productId: 1, quantity: 3, talle: "20", variante: undefined },
+            { productId: 1, quantity: 2, talle: "24", variante: "rojo" },
+          ],
+        })
+      );
+    });
+  });
+
+  it("muestra el stock por talle sin atribuirlo a la sucursal", async () => {
+    renderModal();
+    await goToStep2();
+    await selectProduct("Producto A");
+
+    expect(await screen.findByLabelText("Cantidad Talle 20 de Producto A")).toBeInTheDocument();
+    // La lectura de combinaciones es por producto, no por sucursal (deuda conocida).
+    expect(screen.getByText(/total del producto, no de esta sucursal/i)).toBeInTheDocument();
+    expect(screen.getByText("4 u.")).toBeInTheDocument();
+    expect(screen.getByText("2 u.")).toBeInTheDocument();
+  });
+
+  it("sin cantidad en ninguna combinación no deja mover", async () => {
+    renderModal();
+    await goToStep2();
+    elegirDestino();
+    await selectProduct("Producto A");
+
+    expect(await screen.findByText(/poné la cantidad de al menos un talle/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /mover stock/i })).toBeDisabled();
+  });
+
+  it("manda solo las combinaciones con cantidad y deja la prenda sin talles como siempre", async () => {
+    renderModal();
+    await goToStep2();
+    elegirDestino();
+
+    await selectProduct("Producto A");
+    fireEvent.change(await screen.findByLabelText("Cantidad Talle 24 · rojo de Producto A"), {
+      target: { value: "1" },
+    });
+
+    // Producto B no tiene talles: conserva su campo de cantidad.
+    await selectProduct("Producto B");
+    await setQuantity("Producto B", "5");
+
+    fireEvent.click(screen.getByRole("button", { name: /mover stock/i }));
+
+    await waitFor(() => {
+      expect(mockMoveBatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          items: [
+            { productId: 1, quantity: 1, talle: "24", variante: "rojo" },
+            { productId: 2, quantity: 5 },
+          ],
+        })
+      );
+    });
+  });
+
+  it("avisa cuando la combinación no alcanza para la cantidad pedida", async () => {
+    renderModal();
+    await goToStep2();
+    elegirDestino();
+    await selectProduct("Producto A");
+
+    fireEvent.change(await screen.findByLabelText("Cantidad Talle 20 de Producto A"), {
+      target: { value: "5" },
+    });
+
+    expect(
+      screen.getByText(/la combinación "talle 20" no tiene stock suficiente \(4\)/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /mover stock/i })).toBeDisabled();
   });
 });

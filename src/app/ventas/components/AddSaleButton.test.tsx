@@ -13,6 +13,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AddSaleButton } from "./AddSaleButton";
 import { registerSale } from "@/app/actions/sale";
 import { getUser } from "@/actions/auth";
+import { getCombinacionesDisponibles } from "@/app/actions/inventory";
 import { Product } from "@prisma/client";
 
 jest.mock("sweetalert2", () => ({
@@ -29,6 +30,10 @@ jest.mock("@/app/actions/customer", () => ({
 
 jest.mock("@/actions/auth", () => ({ getUser: jest.fn() }));
 
+jest.mock("@/app/actions/inventory", () => ({
+  getCombinacionesDisponibles: jest.fn(),
+}));
+
 let mockBranchId: number | null = 1;
 
 // Sucursales activas que ya vienen del hook (no se agregaron llamadas nuevas).
@@ -38,6 +43,15 @@ const mockBranches = [
 ];
 
 const mockGetUser = getUser as jest.MockedFunction<typeof getUser>;
+const mockGetCombos = getCombinacionesDisponibles as jest.MockedFunction<
+  typeof getCombinacionesDisponibles
+>;
+
+// Por defecto los productos no tienen talles: la fila conserva el campo de
+// cantidad de siempre. Los casos de prendas con talles lo sobreescriben.
+beforeEach(() => {
+  mockGetCombos.mockResolvedValue({ success: true, data: [] } as never);
+});
 
 jest.mock("@/lib/context/BranchContext", () => ({
   useBranch: () => ({
@@ -431,5 +445,84 @@ describe("AddSaleButton — layout de escritorio", () => {
     expect(
       screen.queryByRole("button", { name: "Siguiente" })
     ).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * S2 del dueño: la venta de una prenda con talles tiene que decir de qué
+ * combinación sale cada unidad; el servidor la rechaza si falta.
+ */
+describe("AddSaleButton — prendas con talles", () => {
+  const combinaciones = [
+    { talle: "20", variante: null, stock: 4 },
+    { talle: "24", variante: "rojo", stock: 2 },
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockBranchId = 1;
+    (registerSale as jest.Mock).mockResolvedValue({ success: true });
+    mockGetCombos.mockImplementation(async (data: unknown) => {
+      const { productId } = data as { productId: number };
+      return { success: true, data: productId === 1 ? combinaciones : [] } as never;
+    });
+  });
+
+  it("pide la cantidad por talle y manda la combinación con la venta", async () => {
+    setup();
+    abrirPaso2();
+    fireEvent.click(screen.getByRole("button", { name: "mock-select-product" }));
+
+    expect(mockGetCombos).toHaveBeenCalledWith({ branchId: 1, productId: 1 });
+
+    const talle20 = await screen.findByLabelText("Cantidad Talle 20 de Producto A");
+    // La prenda con talles ya no tiene un único campo de cantidad.
+    expect(screen.queryByPlaceholderText("0")).not.toBeInTheDocument();
+
+    fireEvent.change(talle20, { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Cantidad Talle 24 · rojo de Producto A"), {
+      target: { value: "1" },
+    });
+
+    // El subtotal suma las combinaciones: 3 unidades × $100 (subtotal y total).
+    expect(screen.getAllByText("$300.00").length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Registrar Venta" }));
+
+    await waitFor(() => {
+      expect(registerSale).toHaveBeenCalledWith(
+        expect.objectContaining({
+          branchId: 1,
+          items: [
+            { productId: 1, price: 100, quantity: 2, talle: "20", variante: undefined },
+            { productId: 1, price: 100, quantity: 1, talle: "24", variante: "rojo" },
+          ],
+          amountPaid: 300,
+        })
+      );
+    });
+  });
+
+  it("muestra el stock por talle sin atribuirlo a la sucursal", async () => {
+    setup();
+    abrirPaso2();
+    fireEvent.click(screen.getByRole("button", { name: "mock-select-product" }));
+
+    expect(await screen.findByLabelText("Cantidad Talle 20 de Producto A")).toBeInTheDocument();
+    expect(screen.getByText(/total del producto, no de esta sucursal/i)).toBeInTheDocument();
+    expect(screen.getByText("4 u.")).toBeInTheDocument();
+  });
+
+  it("sin cantidad en ninguna combinación no registra la venta", async () => {
+    setup();
+    abrirPaso2();
+    fireEvent.click(screen.getByRole("button", { name: "mock-select-product" }));
+    await screen.findByLabelText("Cantidad Talle 20 de Producto A");
+
+    fireEvent.click(screen.getByRole("button", { name: "Registrar Venta" }));
+
+    await waitFor(() => {
+      expect(registerSale).not.toHaveBeenCalled();
+    });
   });
 });

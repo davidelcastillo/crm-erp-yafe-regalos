@@ -6,6 +6,7 @@ import { StockMovementReceiptPanel } from "./StockMovementReceiptPanel";
 import {
   adjustBranchStockBatch,
   getProductsWithBranchStock,
+  getCombinacionesDisponibles,
 } from "@/app/actions/inventory";
 import { getUser } from "@/actions/auth";
 import { BranchPicker } from "@/components/ui/BranchPicker";
@@ -40,6 +41,17 @@ type Fila = {
   updatedAt?: string | Date | null;
 };
 
+/** Combinación (talle + variante) con el stock del producto, no el de la sucursal. */
+type Combinacion = { talle: string; variante?: string | null; stock: number };
+
+const claveCombo = (productId: number, c: Combinacion) =>
+  `${productId}:${c.talle}:${c.variante ?? ""}`;
+
+const nombreCombo = (c: Combinacion) =>
+  c.variante ? `Talle ${c.talle} · ${c.variante}` : `Talle ${c.talle}`;
+
+const numero = (valor: string | undefined) => parseInt(valor ?? "", 10) || 0;
+
 const TIPOS: Array<{ value: Tipo; label: string; ayuda: string }> = [
   { value: "ENTRY", label: "Entrada", ayuda: "Suma unidades al stock" },
   { value: "EXIT", label: "Salida", ayuda: "Resta unidades del stock" },
@@ -61,6 +73,9 @@ export const StockAdjustmentModal = ({
   const [busqueda, setBusqueda] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [quantities, setQuantities] = useState<Record<number, string>>({});
+  /** Por producto: sus combinaciones. Vacío = prenda sin talles (campo único). */
+  const [combinaciones, setCombinaciones] = useState<Record<number, Combinacion[]>>({});
+  const [comboCantidades, setComboCantidades] = useState<Record<string, string>>({});
   const [motivo, setMotivo] = useState("");
   const [pending, setPending] = useState(false);
   // Mismo control y misma memoria que el resto de las listas de productos.
@@ -109,6 +124,8 @@ export const StockAdjustmentModal = ({
     if (branchId === null) return;
     setSelectedIds([]);
     setQuantities({});
+    setCombinaciones({});
+    setComboCantidades({});
     setBusqueda("");
     setStep(2);
     void cargarProductos(branchId, tipo);
@@ -131,15 +148,48 @@ export const StockAdjustmentModal = ({
     [filas, selectedIds]
   );
 
-  const totalUnidades = seleccionadas.reduce(
-    (acc, f) => acc + (parseInt(quantities[f.id], 10) || 0),
-    0
-  );
+  const totalUnidades = seleccionadas.reduce((acc, f) => acc + cantidadDe(f), 0);
+
+  /** Unidades de la fila: por combinación si la prenda tiene talles, si no la cantidad única. */
+  function cantidadDe(fila: Fila) {
+    const combos = combinaciones[fila.id] ?? [];
+    if (combos.length === 0) return numero(quantities[fila.id]);
+    return combos.reduce(
+      (acc, c) => acc + numero(comboCantidades[claveCombo(fila.id, c)]),
+      0
+    );
+  }
 
   /** Error inline por fila: cantidad obligatoria, mayor a 0 y, en salida, ≤ stock. */
   const rowErrors = useMemo(() => {
     const errors: Record<number, string> = {};
     for (const fila of seleccionadas) {
+      const combos = combinaciones[fila.id] ?? [];
+      if (combos.length > 0) {
+        const pedidas = combos.filter(
+          (c) => numero(comboCantidades[claveCombo(fila.id, c)]) > 0
+        );
+        if (pedidas.length === 0) {
+          errors[fila.id] = "Poné la cantidad de al menos un talle";
+          continue;
+        }
+        // La salida no puede sacar más unidades que las del talle elegido.
+        const excedida = pedidas.find(
+          (c) => tipo === "EXIT" && numero(comboCantidades[claveCombo(fila.id, c)]) > c.stock
+        );
+        if (excedida) {
+          errors[fila.id] = `La combinación "${nombreCombo(excedida)}" no tiene stock suficiente (${excedida.stock})`;
+          continue;
+        }
+        const total = pedidas.reduce(
+          (acc, c) => acc + numero(comboCantidades[claveCombo(fila.id, c)]),
+          0
+        );
+        if (tipo === "EXIT" && total > fila.stock) {
+          errors[fila.id] = `La cantidad supera el stock disponible (${fila.stock})`;
+        }
+        continue;
+      }
       const valor = quantities[fila.id];
       if (valor === undefined || valor === "") {
         errors[fila.id] = "Ingresá una cantidad";
@@ -155,7 +205,7 @@ export const StockAdjustmentModal = ({
       }
     }
     return errors;
-  }, [seleccionadas, quantities, tipo]);
+  }, [seleccionadas, quantities, combinaciones, comboCantidades, tipo]);
 
   const isValid =
     seleccionadas.length > 0 &&
@@ -179,7 +229,7 @@ export const StockAdjustmentModal = ({
         >
           <span className="min-w-0 truncate">{f.name}</span>
           <span className="shrink-0 tabular-nums">
-            ×{parseInt(quantities[f.id], 10) || 0}
+            ×{cantidadDe(f)}
           </span>
         </li>
       ))}
@@ -195,6 +245,8 @@ export const StockAdjustmentModal = ({
     setBusqueda("");
     setSelectedIds([]);
     setQuantities({});
+    setCombinaciones({});
+    setComboCantidades({});
     setMotivo("");
   };
 
@@ -204,9 +256,38 @@ export const StockAdjustmentModal = ({
   };
 
   const toggleSelection = (id: number) => {
+    const seleccionada = selectedIds.includes(id);
     setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      seleccionada ? prev.filter((x) => x !== id) : [...prev, id]
     );
+    if (seleccionada) {
+      setComboCantidades((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).filter(([clave]) => !clave.startsWith(`${id}:`))
+        )
+      );
+      return;
+    }
+    void cargarCombinaciones(id);
+  };
+
+  /**
+   * Las combinaciones se piden al elegir el producto. La lectura es por producto
+   * (no por sucursal), así que el stock que devuelve es el del sistema: la UI no
+   * lo atribuye a la sucursal.
+   */
+  const cargarCombinaciones = async (productId: number) => {
+    if (branchId === null || combinaciones[productId]) return;
+    const res = await getCombinacionesDisponibles({ branchId, productId });
+    setCombinaciones((prev) => ({
+      ...prev,
+      [productId]: res.success ? (res.data as Combinacion[]) : [],
+    }));
+    if (!res.success) setError(res.error ?? "Error al obtener las combinaciones del producto");
+  };
+
+  const handleComboCantidad = (productId: number, c: Combinacion, value: string) => {
+    setComboCantidades((prev) => ({ ...prev, [claveCombo(productId, c)]: value }));
   };
 
   const handleQuantityChange = (id: number, value: string) => {
@@ -221,10 +302,21 @@ export const StockAdjustmentModal = ({
     const result = await adjustBranchStockBatch({
       branchId,
       movementType: tipo,
-      items: seleccionadas.map((f) => ({
-        productId: f.id,
-        quantity: parseInt(quantities[f.id], 10),
-      })),
+      items: seleccionadas.flatMap((f) => {
+        const combos = combinaciones[f.id] ?? [];
+        if (combos.length === 0) {
+          return [{ productId: f.id, quantity: numero(quantities[f.id]) }];
+        }
+        // Una fila del lote por combinación con cantidad (producto+talle+variante es la clave).
+        return combos
+          .map((c) => ({
+            productId: f.id,
+            quantity: numero(comboCantidades[claveCombo(f.id, c)]),
+            talle: c.talle,
+            variante: c.variante || undefined,
+          }))
+          .filter((item) => item.quantity > 0);
+      }),
       ...(motivo.trim() ? { reference: motivo.trim() } : {}),
       ...(user?.email ? { performedBy: user.email } : {}),
     });
@@ -392,48 +484,91 @@ export const StockAdjustmentModal = ({
                   aria-label="Productos"
                   className="space-y-2 max-h-60 overflow-y-auto"
                 >
-                  {visibles.map((fila) => (
+                  {visibles.map((fila) => {
+                    const combos = combinaciones[fila.id] ?? [];
+                    return (
                     <div
                       key={fila.id}
-                      className="flex items-center gap-3 p-3 min-h-[44px] rounded-xl hover:bg-surface-soft transition-colors"
+                      className="p-3 rounded-xl hover:bg-surface-soft transition-colors"
                     >
-                      <input
-                        type="checkbox"
-                        id={`sa-check-${fila.id}`}
-                        checked={selectedIds.includes(fila.id)}
-                        onChange={() => toggleSelection(fila.id)}
-                        aria-label={`Seleccionar ${fila.name}`}
-                        className="w-5 h-5 accent-accent"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <label
-                          htmlFor={`sa-check-${fila.id}`}
-                          className="block text-sm font-medium text-ink truncate cursor-pointer"
-                        >
-                          {fila.name}
-                        </label>
-                        <span className="block text-xs text-ink-muted">
-                          {fila.code} · Stock: {fila.stock}
-                        </span>
-                        {rowErrors[fila.id] && (
-                          <span className="block text-xs text-error mt-1">
-                            {rowErrors[fila.id]}
+                      <div className="flex items-center gap-3 min-h-[44px]">
+                        <input
+                          type="checkbox"
+                          id={`sa-check-${fila.id}`}
+                          checked={selectedIds.includes(fila.id)}
+                          onChange={() => toggleSelection(fila.id)}
+                          aria-label={`Seleccionar ${fila.name}`}
+                          className="w-5 h-5 accent-accent"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <label
+                            htmlFor={`sa-check-${fila.id}`}
+                            className="block text-sm font-medium text-ink truncate cursor-pointer"
+                          >
+                            {fila.name}
+                          </label>
+                          <span className="block text-xs text-ink-muted">
+                            {fila.code} · Stock: {fila.stock}
                           </span>
+                          {rowErrors[fila.id] && (
+                            <span className="block text-xs text-error mt-1">
+                              {rowErrors[fila.id]}
+                            </span>
+                          )}
+                        </div>
+                        {combos.length === 0 && (
+                          <input
+                            type="number"
+                            min={1}
+                            max={tipo === "EXIT" ? fila.stock : undefined}
+                            value={quantities[fila.id] ?? ""}
+                            onChange={(e) => handleQuantityChange(fila.id, e.target.value)}
+                            disabled={!selectedIds.includes(fila.id) || pending}
+                            aria-label={`Cantidad ${fila.name}`}
+                            placeholder="0"
+                            className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
+                          />
                         )}
                       </div>
-                      <input
-                        type="number"
-                        min={1}
-                        max={tipo === "EXIT" ? fila.stock : undefined}
-                        value={quantities[fila.id] ?? ""}
-                        onChange={(e) => handleQuantityChange(fila.id, e.target.value)}
-                        disabled={!selectedIds.includes(fila.id) || pending}
-                        aria-label={`Cantidad ${fila.name}`}
-                        placeholder="0"
-                        className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
-                      />
+
+                      {/* Prenda con talles: una cantidad por combinación. El stock es
+                          el del producto en todo el sistema, no el de la sucursal. */}
+                      {combos.length > 0 && (
+                        <div className="mt-2 ml-8 space-y-1">
+                          <p className="text-xs text-ink-muted">
+                            Elegí la cantidad de cada talle. El stock por talle es el total del
+                            producto, no de esta sucursal.
+                          </p>
+                          {combos.map((c) => (
+                            <div
+                              key={claveCombo(fila.id, c)}
+                              className="flex items-center gap-3 min-h-[44px]"
+                            >
+                              <span className="flex-1 min-w-0 truncate text-sm text-ink-body">
+                                {nombreCombo(c)}
+                              </span>
+                              <span className="text-xs text-ink-muted tabular-nums">
+                                {c.stock} u.
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={tipo === "EXIT" ? c.stock : undefined}
+                                value={comboCantidades[claveCombo(fila.id, c)] ?? ""}
+                                onChange={(e) =>
+                                  handleComboCantidad(fila.id, c, e.target.value)
+                                }
+                                disabled={!selectedIds.includes(fila.id) || pending}
+                                aria-label={`Cantidad ${nombreCombo(c)} de ${fila.name}`}
+                                className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

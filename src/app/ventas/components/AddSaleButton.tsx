@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { registerSale } from "../../actions/sale";
+import { getCombinacionesDisponibles } from "../../actions/inventory";
 import { getUser } from "@/actions/auth";
 import { getCustomers } from "../../actions/customer";
 import { useRouter } from "next/navigation";
@@ -39,6 +40,14 @@ interface SaleItem {
   quantity: string;
 }
 
+/** Combinación (talle + variante) con el stock del producto, no el de la sucursal. */
+type Combinacion = { talle: string; variante?: string | null; stock: number };
+
+const nombreCombo = (c: Combinacion) =>
+  c.variante ? `Talle ${c.talle} · ${c.variante}` : `Talle ${c.talle}`;
+
+const numero = (valor: string | undefined) => parseInt(valor ?? "", 10) || 0;
+
 type PaymentMethodType = "EFECTIVO" | "TRANSFERENCIA" | "MIXTO";
 
 type PasoVenta = "sucursal" | "productos";
@@ -63,6 +72,9 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
   ]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>("EFECTIVO");
   const [saleBranchId, setSaleBranchId] = useState<number | null>(null);
+  /** Por fila: las combinaciones del producto elegido. Vacío = prenda sin talles. */
+  const [combinaciones, setCombinaciones] = useState<Record<string, Combinacion[]>>({});
+  const [comboCantidades, setComboCantidades] = useState<Record<string, string>>({});
   const [searchRowId, setSearchRowId] = useState<string | null>(null);
   const rowIdRef = useRef(0);
 
@@ -109,8 +121,51 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
     return p * q;
   };
 
+  const combosDe = (rowId: string) => combinaciones[rowId] ?? [];
+
+  const claveCombo = (rowId: string, c: Combinacion) =>
+    `${rowId}:${c.talle}:${c.variante ?? ""}`;
+
+  /** Unidades de la fila: por combinación si la prenda tiene talles, si no la cantidad única. */
+  const cantidadDeItem = (item: SaleItem) => {
+    const combos = combosDe(item.id);
+    if (combos.length === 0) return parseInt(item.quantity) || 0;
+    return combos.reduce(
+      (acc, c) => acc + numero(comboCantidades[claveCombo(item.id, c)]),
+      0
+    );
+  };
+
   const calculateTotal = () => {
-    return items.reduce((sum, item) => sum + calculateSubtotal(item.price, item.quantity), 0);
+    return items.reduce(
+      (sum, item) => sum + calculateSubtotal(item.price, String(cantidadDeItem(item))),
+      0
+    );
+  };
+
+  /**
+   * Las combinaciones se piden al elegir el producto. La lectura es por producto
+   * (no por sucursal), así que el stock que devuelve es el del sistema: la UI no
+   * lo atribuye a la sucursal.
+   */
+  const cargarCombinaciones = async (rowId: string, productId: number) => {
+    // Cambiar el producto de la fila descarta lo elegido para el anterior.
+    setCombinaciones((prev) => {
+      const next = { ...prev };
+      delete next[rowId];
+      return next;
+    });
+    setComboCantidades((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([clave]) => !clave.startsWith(`${rowId}:`)))
+    );
+    if (!saleBranchId) return;
+    const res = await getCombinacionesDisponibles({ branchId: saleBranchId, productId });
+    if (!res.success) return;
+    setCombinaciones((prev) => ({ ...prev, [rowId]: res.data as Combinacion[] }));
+  };
+
+  const handleComboCantidad = (rowId: string, c: Combinacion, value: string) => {
+    setComboCantidades((prev) => ({ ...prev, [claveCombo(rowId, c)]: value }));
   };
 
   // El pago sigue la misma regla que el servidor (`computePayment`): EFECTIVO y
@@ -156,18 +211,21 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
       updateItem(targetId, "name", product.name);
       updateItem(targetId, "code", product.code);
       updateItem(targetId, "price", product.price.toString());
+      void cargarCombinaciones(targetId, product.id);
       setSearchRowId(null);
       return;
     }
 
+    const nuevaFila = nextRowId();
     setItems([...items, {
-      id: nextRowId(),
+      id: nuevaFila,
       productId: product.id.toString(),
       name: product.name,
       code: product.code,
       price: product.price.toString(),
       quantity: "1"
     }]);
+    void cargarCombinaciones(nuevaFila, product.id);
     setSearchRowId(null);
   };
 
@@ -190,7 +248,9 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
        return;
      }
 
-     const validItems = items.filter(item => item.productId && item.price && item.quantity);
+     const validItems = items.filter(
+       (item) => item.productId && item.price && cantidadDeItem(item) > 0
+     );
      if (validItems.length === 0) {
        await Swal.fire({
          title: "Error",
@@ -222,11 +282,23 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
      const user = await getUser();
 
      const result = await registerSale({
-       items: validItems.map(item => ({
-         productId: parseInt(item.productId),
-         price: parseFloat(item.price),
-         quantity: parseInt(item.quantity),
-       })),
+       items: validItems.flatMap((item) => {
+         const combos = combosDe(item.id);
+         const base = { productId: parseInt(item.productId), price: parseFloat(item.price) };
+         if (combos.length === 0) {
+           return [{ ...base, quantity: parseInt(item.quantity) }];
+         }
+         // Una línea de la venta por combinación con cantidad: el servidor exige
+         // el talle de cada prenda que tiene talles.
+         return combos
+           .map((c) => ({
+             ...base,
+             quantity: numero(comboCantidades[claveCombo(item.id, c)]),
+             talle: c.talle,
+             variante: c.variante || undefined,
+           }))
+           .filter((linea) => linea.quantity > 0);
+       }),
        branchId: saleBranchId,
        customerId: selectedCustomerId ? parseInt(selectedCustomerId) : undefined,
        paymentMethod: paymentMethod,
@@ -240,7 +312,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
      });
 
      if (result.success) {
-       const totalItems = validItems.reduce((sum, item) => sum + parseInt(item.quantity), 0);
+       const totalItems = validItems.reduce((sum, item) => sum + cantidadDeItem(item), 0);
        await Swal.fire({
          title: "Venta registrada",
          text: totalItems + " unidades vendidas por $" + calculateTotal().toFixed(2),
@@ -252,6 +324,8 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
         onSuccess?.();
         setIsOpen(false);
        setItems([{ id: "1", productId: "", name: "", code: "", price: "", quantity: "" }]);
+       setCombinaciones({});
+       setComboCantidades({});
        setCashAmount("");
        setTransferAmount("");
        setPaymentMethod("EFECTIVO");
@@ -363,7 +437,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                           {getProductDisplay(item)}
                         </button>
 
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className={`grid gap-3 ${combosDe(item.id).length > 0 ? "" : "grid-cols-2"}`}>
                           <div>
                             <label className="block text-xs text-ink-muted mb-1">Precio</label>
                             <div className="relative">
@@ -380,24 +454,60 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                               />
                             </div>
                           </div>
-                          <div>
-                            <label className="block text-xs text-ink-muted mb-1">Cantidad</label>
-                            <input
-                              type="number"
-                              min="1"
-                              value={item.quantity}
-                              onChange={(e) => updateItem(item.id, "quantity", e.target.value)}
-                              className="w-full px-3 py-2 rounded-lg border border-hairline focus:border-accent outline-none transition-all text-sm tabular-nums text-right"
-                              placeholder="0"
-                              required
-                            />
-                          </div>
+                          {combosDe(item.id).length === 0 && (
+                            <div>
+                              <label className="block text-xs text-ink-muted mb-1">Cantidad</label>
+                              <input
+                                type="number"
+                                min="1"
+                                value={item.quantity}
+                                onChange={(e) => updateItem(item.id, "quantity", e.target.value)}
+                                className="w-full px-3 py-2 rounded-lg border border-hairline focus:border-accent outline-none transition-all text-sm tabular-nums text-right"
+                                placeholder="0"
+                                required
+                              />
+                            </div>
+                          )}
                         </div>
+
+                        {/* Prenda con talles: una cantidad por combinación. El stock es
+                            el del producto en todo el sistema, no el de la sucursal. */}
+                        {combosDe(item.id).length > 0 && (
+                          <div className="space-y-1">
+                            <p className="text-xs text-ink-muted">
+                              Elegí la cantidad de cada talle. El stock por talle es el total del
+                              producto, no de esta sucursal.
+                            </p>
+                            {combosDe(item.id).map((c) => (
+                              <div
+                                key={claveCombo(item.id, c)}
+                                className="flex items-center gap-3 min-h-[44px]"
+                              >
+                                <span className="flex-1 min-w-0 truncate text-sm text-ink-body">
+                                  {nombreCombo(c)}
+                                </span>
+                                <span className="text-xs text-ink-muted tabular-nums">
+                                  {c.stock} u.
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={comboCantidades[claveCombo(item.id, c)] ?? ""}
+                                  onChange={(e) =>
+                                    handleComboCantidad(item.id, c, e.target.value)
+                                  }
+                                  aria-label={`Cantidad ${nombreCombo(c)} de ${item.name}`}
+                                  className="w-20 px-3 py-2 rounded-lg border border-hairline focus:border-accent outline-none transition-all text-sm tabular-nums text-right"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
 
                         <div className="flex justify-between items-center pt-2 border-t border-hairline">
                           <span className="text-sm text-ink-muted">Subtotal</span>
                           <span className="font-medium text-ink tabular-nums">
-                            ${calculateSubtotal(item.price, item.quantity).toFixed(2)}
+                            ${calculateSubtotal(item.price, String(cantidadDeItem(item))).toFixed(2)}
                           </span>
                         </div>
                       </div>
