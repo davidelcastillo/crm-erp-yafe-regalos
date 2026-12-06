@@ -13,7 +13,6 @@ import { FotoUploader, subirFotos } from "@/components/ui/FotoUploader";
 import { EstilosPicker } from "@/components/ui/EstilosPicker";
 import { CANALES_PUBLICACION } from "@/lib/validations/prenda";
 import type { TaxonomyOption } from "@/lib/validations/prendaTaxonomy";
-import { getBranchOptions } from "@/app/actions/branch";
 import { getCategoryOptions } from "@/app/actions/category";
 import { getFotosProducto } from "@/app/actions/foto";
 import { getEstiloPrendaOptions } from "@/app/actions/prendaTaxonomy";
@@ -25,6 +24,12 @@ import {
 
 interface ProductFormProps {
   product?: Product | null;
+  /**
+   * Sucursales activas, leídas una sola vez por la página que monta el alta
+   * (mismo contrato que `PrendaForm` y `BulkProductForm`). Sin prop, el alta
+   * lo dice en pantalla en vez de pedirlas por su cuenta.
+   */
+  branches?: Array<{ id: number; name: string }>;
   onClose: () => void;
   onSuccess?: (product: Product) => void;
 }
@@ -48,7 +53,8 @@ interface ProductFormProps {
  * Style tokens: Airbnb-inspired per STYLE.md (Rausch accent, ink text, 44px
  * tap targets, bottom-sheet modal `rounded-t-3xl` on mobile).
  */
-export function ProductForm({ product, onClose, onSuccess }: ProductFormProps) {
+export function ProductForm({ product, branches, onClose, onSuccess }: ProductFormProps) {
+  const sucursales = branches ?? [];
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const isEdit = !!product;
@@ -65,7 +71,6 @@ export function ProductForm({ product, onClose, onSuccess }: ProductFormProps) {
    * T3: el alta puede dejar el stock en una sucursal y, con costo, registrar la
    * compra del alta. Sin sucursal elegida el alta queda como antes.
    */
-  const [branches, setBranches] = useState<Array<{ id: number; name: string }>>([]);
   const [branchId, setBranchId] = useState<number | null>(null);
   const [cantidadInicial, setCantidadInicial] = useState("");
   const [costo, setCosto] = useState("");
@@ -76,7 +81,7 @@ export function ProductForm({ product, onClose, onSuccess }: ProductFormProps) {
    */
   const [paso, setPaso] = useState(1);
   const enPasoSucursal = !isEdit && paso === 1;
-  const sucursalElegida = branches.find((b) => b.id === branchId)?.name;
+  const sucursalElegida = sucursales.find((b) => b.id === branchId)?.name;
 
   /**
    * T3: «Publicar en» para productos normales (misma tabla que la prenda).
@@ -260,23 +265,6 @@ export function ProductForm({ product, onClose, onSuccess }: ProductFormProps) {
       cancelado = true;
     };
   }, [product]);
-
-  useEffect(() => {
-    if (isEdit) return;
-    let cancelado = false;
-    (async () => {
-      try {
-        const resultado = await getBranchOptions();
-        if (!cancelado && resultado.success && resultado.data) setBranches(resultado.data);
-      } catch (error) {
-        // Sin sucursales el alta sigue funcionando sin stock, como antes.
-        console.error("Error loading branch options:", error);
-      }
-    })();
-    return () => {
-      cancelado = true;
-    };
-  }, [isEdit]);
 
   const [formData, setFormData] = useState({
     name: product?.name || "",
@@ -470,12 +458,16 @@ export function ProductForm({ product, onClose, onSuccess }: ProductFormProps) {
           {enPasoSucursal ? (
             <div className="space-y-3">
               <BranchPicker
-                branches={branches}
+                branches={sucursales}
                 value={branchId}
                 onChange={setBranchId}
                 label="Sucursal"
                 columns={2}
-                emptyLabel="No hay sucursales activas: el producto se crea sin stock"
+                emptyLabel={
+                  branches === undefined
+                    ? "No se pudieron cargar las sucursales: volvé a abrir el alta. El producto se puede crear sin stock"
+                    : "No hay sucursales activas: el producto se crea sin stock"
+                }
               />
               {/* La sucursal es opcional: sin ella el producto nace sin stock. */}
               <button

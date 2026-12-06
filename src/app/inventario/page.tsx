@@ -546,6 +546,7 @@ export default function InventarioPage() {
         {altaStep === 'unico' && (
           <ProductForm
             product={null}
+            branches={branches}
             onSuccess={handleProductCreated}
             onClose={() => setAltaStep(null)}
           />

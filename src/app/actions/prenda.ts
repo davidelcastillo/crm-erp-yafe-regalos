@@ -8,15 +8,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getNextCode, prefixLockKey } from "@/lib/utils/product-code";
 import type { StockMovementReceipt } from "@/lib/stock-movement-receipt";
+import { CANAL_WEB } from "@/lib/canales";
 import {
   createPrendaSchema,
   destacarPrendaSchema,
   updatePrendaSchema,
   type PrendaEditable,
 } from "@/lib/validations/prenda";
-
-/** Canal de `PrendaPublicacion` que publica en la tienda. */
-const CANAL_WEB = "Web";
 
 /** Motivo del ingreso inicial en el movimiento y en el comprobante. */
 const PRENDA_ENTRY_REFERENCE = "ALTA DE PRENDA";

@@ -1,5 +1,6 @@
 // src/lib/validations/prenda.ts
 import { z } from "zod";
+import { CANALES_PUBLICACION, type CanalPublicacion } from "@/lib/canales";
 
 /**
  * Alta y edición de prenda (U3). La prenda es un `Product` con `kind=PRENDA`
@@ -8,9 +9,9 @@ import { z } from "zod";
  * la base dentro de la acción.
  */
 
-/** Canales que ofrece «Publicar en» (S7). El sistema no publica en ninguno. */
-export const CANALES_PUBLICACION = ["Web", "Instagram", "WhatsApp"] as const;
-export type CanalPublicacion = (typeof CANALES_PUBLICACION)[number];
+/** «Publicar en» (S7). La lista vive en `@/lib/canales`; se reexporta para los
+ * formularios que ya la importan de acá. */
+export { CANALES_PUBLICACION, type CanalPublicacion };
 
 const idRequerido = (mensaje: string) => z.number().int().positive(mensaje);
 

@@ -360,6 +360,7 @@ export function AddPurchaseButton({ products: initialProducts, onSuccess }: AddP
           envolverlo abría un segundo scrim y una barra de más. */}
       {showProductModal && (
         <ProductForm
+          branches={branches}
           onClose={() => {
             setShowProductModal(false);
             setEditingItemId(null);

@@ -621,8 +621,6 @@ describe("ProductForm · alta sin sucursal", () => {
     { id: 2, name: "Sucursal Norte" },
   ];
 
-  const mockGetBranchOptions = getBranchOptions as jest.MockedFunction<typeof getBranchOptions>;
-
   /** Paso 1 → elige la sucursal y continúa a la ficha. */
   const elegirSucursal = async (nombre: string) => {
     const opcion = await screen.findByRole("button", { name: nombre });
@@ -632,7 +630,6 @@ describe("ProductForm · alta sin sucursal", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetBranchOptions.mockResolvedValue({ success: true, data: SUCURSALES } as never);
     mockCreateProduct.mockResolvedValue({ success: true, data: { id: 1 } } as never);
   });
 
@@ -643,7 +640,7 @@ describe("ProductForm · alta sin sucursal", () => {
   };
 
   it("sin sucursal manda cantidad y costo y NO manda branchId", async () => {
-    render(<ProductForm product={null} onClose={() => {}} />);
+    render(<ProductForm product={null} branches={SUCURSALES} onClose={() => {}} />);
 
     // La opción de no cargar stock arranca elegida y el paso 2 la mantiene.
     expect(await screen.findByRole("button", { name: "Sucursal Centro" })).toHaveAttribute(
@@ -669,7 +666,7 @@ describe("ProductForm · alta sin sucursal", () => {
   });
 
   it("con sucursal manda branchId, cantidad y costo", async () => {
-    render(<ProductForm product={null} onClose={() => {}} />);
+    render(<ProductForm product={null} branches={SUCURSALES} onClose={() => {}} />);
     await elegirSucursal("Sucursal Centro");
     expect(screen.getByText(/paso 2 de 2 · sucursal centro/i)).toBeInTheDocument();
 
@@ -686,7 +683,7 @@ describe("ProductForm · alta sin sucursal", () => {
   });
 
   it("con sucursal y sin costo el payload viaja con costo 0", async () => {
-    render(<ProductForm product={null} onClose={() => {}} />);
+    render(<ProductForm product={null} branches={SUCURSALES} onClose={() => {}} />);
     await elegirSucursal("Sucursal Centro");
     llenarFicha();
     fireEvent.change(screen.getByLabelText(/cantidad inicial/i), { target: { value: "3" } });
@@ -700,7 +697,7 @@ describe("ProductForm · alta sin sucursal", () => {
   });
 
   it("se puede volver a «Sin sucursal» después de elegir una", async () => {
-    render(<ProductForm product={null} onClose={() => {}} />);
+    render(<ProductForm product={null} branches={SUCURSALES} onClose={() => {}} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Sucursal Centro" }));
     expect(screen.getByRole("button", { name: "Sucursal Centro" })).toHaveAttribute(
@@ -741,7 +738,49 @@ describe("ProductForm · alta sin sucursal", () => {
     expect(screen.queryByLabelText(/cantidad inicial/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^costo/i)).not.toBeInTheDocument();
     // La edición no pide las sucursales.
+    expect(getBranchOptions).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * S1 de `odd/tasks/centralizar-sucursales-y-canales.md`: el alta simple ya no
+ * pide las sucursales por su cuenta. Las recibe por prop, igual que la prenda y
+ * el alta masiva, y si la lista llega vacía el motivo se ve en pantalla.
+ */
+describe("ProductForm · sucursales por prop (una sola lectura)", () => {
+  const SUCURSALES = [
+    { id: 1, name: "Sucursal Centro" },
+    { id: 2, name: "Sucursal Norte" },
+  ];
+  const mockGetBranchOptions = getBranchOptions as jest.MockedFunction<typeof getBranchOptions>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // La action ya no alimenta el form: si el componente la llamara, este fallo
+    // dejaría la lista vacía y lo delataría.
+    mockGetBranchOptions.mockResolvedValue({ success: false, error: "sin permiso" } as never);
+  });
+
+  it("lista las sucursales que recibe por prop sin pedirlas al servidor", () => {
+    render(<ProductForm product={null} branches={SUCURSALES} onClose={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "Sucursal Centro" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sucursal Norte" })).toBeInTheDocument();
     expect(mockGetBranchOptions).not.toHaveBeenCalled();
+  });
+
+  it("con la lista vacía muestra el motivo en pantalla", () => {
+    render(<ProductForm product={null} branches={[]} onClose={() => {}} />);
+
+    expect(
+      screen.getByText(/no hay sucursales activas: el producto se crea sin stock/i)
+    ).toBeInTheDocument();
+  });
+
+  it("si la página no le pasó las sucursales lo avisa, en vez de callarse", () => {
+    render(<ProductForm product={null} onClose={() => {}} />);
+
+    expect(screen.getByText(/no se pudieron cargar las sucursales/i)).toBeInTheDocument();
   });
 });
 

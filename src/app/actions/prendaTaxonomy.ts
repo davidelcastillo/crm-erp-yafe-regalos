@@ -199,14 +199,15 @@ async function setActivo<T>(
 async function opciones<T extends TaxonomyOption>(
   delegate: TaxonomyDelegate<T>,
   n: Etiqueta,
-  select: Record<string, boolean>
+  select: Record<string, boolean>,
+  where: Record<string, unknown> = { active: true }
 ): Promise<ActionResult<T[]>> {
   try {
     const auth = await requireAdmin();
     if (!auth.ok) return { success: false as const, error: auth.error };
 
     const rows = await delegate.findMany({
-      where: { active: true },
+      where,
       select,
       orderBy: { name: 'asc' },
     });
@@ -406,4 +407,20 @@ export async function getCanalVentaOptions(): Promise<
     id: true,
     name: true,
   });
+}
+
+/**
+ * Todos los canales, activos e inactivos, para la pantalla que los administra:
+ * `getCanalVentaOptions` filtra por `active` y con eso no habría forma de
+ * reactivar uno desactivado.
+ */
+export async function getCanalesVenta(): Promise<
+  ActionResult<(TaxonomyOption & { active: boolean })[]>
+> {
+  return opciones(
+    delegateOf<TaxonomyOption & { active: boolean }>('canalVenta'),
+    CANAL,
+    { id: true, name: true, active: true },
+    {}
+  );
 }

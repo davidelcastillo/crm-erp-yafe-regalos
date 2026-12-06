@@ -16,12 +16,10 @@
  * sale de acá.
  */
 import { grupoDe, type GrupoVidriera } from "@/lib/grupos-vidriera";
+import { CANAL_WEB } from "@/lib/canales";
 import { prisma } from "@/lib/prisma";
 import { PRODUCT_IMAGES_BUCKET, nombreFoto, type TamanoFoto } from "@/lib/storage";
 import { z } from "zod";
-
-/** Canal de `PrendaPublicacion` que publica en la vidriera. */
-const CANAL_WEB = "Web";
 
 export type EstadoVidriera = "DISPONIBLE" | "RESERVADA" | "VENDIDA" | "AGOTADO";
 

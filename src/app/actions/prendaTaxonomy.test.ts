@@ -30,6 +30,7 @@ import {
   renameCanalVenta,
   setCanalVentaActive,
   getCanalVentaOptions,
+  getCanalesVenta,
 } from "@/app/actions/prendaTaxonomy";
 import { requireAdmin } from "@/lib/auth-guard";
 
@@ -334,6 +335,24 @@ describe("taxonomías de prendas: detalles", () => {
       error: "El prefijo debe tener entre 2 y 4 letras",
     });
     expect(mockDelegates.categoriaPrenda.create).not.toHaveBeenCalled();
+  });
+
+  it("el listado de canales incluye los inactivos, para poder reactivarlos (T2)", async () => {
+    const filas = [
+      { id: 1, name: "Instagram", active: false },
+      { id: 2, name: "Local", active: true },
+    ];
+    mockDelegates.canalVenta.findMany.mockResolvedValue(filas);
+
+    const result = await getCanalesVenta();
+
+    // A diferencia de las opciones de los selectores, acá no se filtra por `active`.
+    expect(mockDelegates.canalVenta.findMany).toHaveBeenCalledWith({
+      where: {},
+      select: { id: true, name: true, active: true },
+      orderBy: { name: "asc" },
+    });
+    expect(result).toEqual({ success: true, data: filas });
   });
 
   it("renombrar una fila inexistente devuelve 'No se encontró'", async () => {
