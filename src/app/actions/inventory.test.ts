@@ -724,9 +724,7 @@ describe("moveStockBatchBetweenBranches respeta lo reservado (R1)", () => {
   });
 
   it("aborta el lote entero si una unidad está reservada (rollback total)", async () => {
-    mockBranchInventoryFindUnique
-      .mockResolvedValueOnce({ stock: 1 }) // origen 10
-      .mockResolvedValueOnce({ stock: 1 }); // origen 11
+    // Stocks de origen del lote; R1 lee lo mismo bajo el lock.
     mockTxBranchInventoryFindMany.mockResolvedValue([
       { productId: 10, stock: 1 },
       { productId: 11, stock: 1 },
@@ -739,22 +737,27 @@ describe("moveStockBatchBetweenBranches respeta lo reservado (R1)", () => {
     expect(result.error).toContain("Stock insuficiente en origen");
     expect(result.error).toContain("Pantalón");
     expect(result.error).toContain("reservado 1 por pedidos");
+    expect(mockExecuteRaw).not.toHaveBeenCalled();
     expect(mockBranchInventoryUpsert).not.toHaveBeenCalled();
-    expect(mockBranchMovementCreate).not.toHaveBeenCalled();
+    expect(mockTxBranchMovementCreateMany).not.toHaveBeenCalled();
   });
 
   it("mueve el lote cuando nada está reservado", async () => {
-    mockBranchInventoryFindUnique.mockResolvedValue({ stock: 1 });
     mockTxBranchInventoryFindMany.mockResolvedValue([
       { productId: 10, stock: 1 },
       { productId: 11, stock: 1 },
     ]);
     mockPedidoItemGroupBy.mockResolvedValue([]);
+    // El descuento condicional del origen toca las 2 filas del lote.
+    mockExecuteRaw.mockResolvedValue(2);
 
     const result = await moveStockBatchBetweenBranches(lote);
 
     expect(result.success).toBe(true);
-    expect(mockBranchInventoryUpsert).toHaveBeenCalledTimes(4);
+    // Una sentencia por lado en vez de 4 escrituras por producto.
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(2);
+    expect(mockBranchInventoryUpsert).not.toHaveBeenCalled();
+    expect(mockTxBranchMovementCreateMany).toHaveBeenCalledTimes(1);
   });
 });
 

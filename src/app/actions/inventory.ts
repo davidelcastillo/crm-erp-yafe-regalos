@@ -564,10 +564,11 @@ export async function moveStockBetweenBranches(data: unknown) {
  * en UNA operación atómica dentro de un único `$transaction`.
  *
  * Duplicación controlada del patrón de `moveStockBetweenBranches` (mismos
- * mensajes, mismo formato `MOVE-<ts>`, mismo upsert) para NO tocar la action
- * single-product existente. Verifica TODOS los ítems (sucursales activas,
- * productos activos, stock origen) ANTES del primer upsert; cualquier throw
- * aborta la transacción con rollback total.
+ * mensajes, mismo formato `MOVE-<ts>`) para NO tocar la action single-product
+ * existente. Verifica TODOS los ítems (sucursales activas, productos activos,
+ * stock origen) ANTES de la primera escritura; cualquier throw aborta la
+ * transacción con rollback total. Las escrituras van en lote (una sentencia por
+ * lado), no una por producto: ver `ADJUST_STOCK_TRANSACTION_TIMEOUT_MS`.
  */
 export async function moveStockBatchBetweenBranches(data: unknown) {
   try {
@@ -609,21 +610,17 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
       }
       const nameByProductId = new Map(products.map((p) => [p.id, p.name]));
 
-      // 3. Leer stocks de TODOS los ítems en origen (sin escribir) + validar
-      const originRows = await Promise.all(
-        items.map((i) =>
-          tx.branchInventory.findUnique({
-            where: {
-              branchId_productId: { branchId: sourceBranchId, productId: i.productId },
-            },
-          })
-        )
-      );
-      items.forEach((i, idx) => {
-        const available = originRows[idx]?.stock ?? 0;
-        if (available < i.quantity) {
+      // 3. Stocks de origen de TODO el lote en una lectura (sin escribir) + validar
+      const originRows = await tx.branchInventory.findMany({
+        where: { branchId: sourceBranchId, productId: { in: productIds } },
+        select: { productId: true, stock: true },
+      });
+      const stockOrigen = new Map(originRows.map((fila) => [fila.productId, fila.stock]));
+      items.forEach((item) => {
+        const available = stockOrigen.get(item.productId) ?? 0;
+        if (available < item.quantity) {
           throw new Error(
-            `Stock insuficiente en origen para "${nameByProductId.get(i.productId)}". Disponible: ${available}, Requerido: ${i.quantity}`
+            `Stock insuficiente en origen para "${nameByProductId.get(item.productId)}". Disponible: ${available}, Requerido: ${item.quantity}`
           );
         }
       });
@@ -636,48 +633,62 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
         lugar: " en origen",
       });
 
-      // 4. Leer stocks de destino (para calcular nuevos valores, sin escribir)
-      const destRows = await Promise.all(
-        items.map((i) =>
-          tx.branchInventory.findUnique({
-            where: {
-              branchId_productId: { branchId: destBranchId, productId: i.productId },
-            },
-          })
-        )
-      );
-
-      // 5. reference común a TODO el lote
+      // 4. reference común a TODO el lote
       const reference = `MOVE-${Date.now()}`;
 
-      // 6. Por ítem: upsert origen (−qty), upsert destino (+qty), 2 movements
-      const itemResults: Array<{
-        productId: number;
-        quantity: number;
-        newSourceStock: number;
-        newDestStock: number;
-      }> = [];
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        const newSourceStock = (originRows[i]?.stock ?? 0) - item.quantity;
-        const newDestStock = (destRows[i]?.stock ?? 0) + item.quantity;
+      // 5. Una sentencia por lado. Con un viaje por producto, 31 ítems agotaban
+      // el presupuesto de la transacción (ver `ADJUST_STOCK_TRANSACTION_TIMEOUT_MS`).
+      // Origen: decremento condicional, mismo criterio que registerSale: solo
+      // descuenta si hay stock suficiente, así no queda stock negativo.
+      const lote = items.map(
+        (item) => Prisma.sql`(${item.productId}::int, ${item.quantity}::int)`
+      );
+      const descontadas = await tx.$executeRaw`
+        UPDATE "BranchInventory" AS bi
+        SET "stock" = bi."stock" - lote."quantity", "lastUpdated" = NOW()
+        FROM (VALUES ${Prisma.join(lote)}) AS lote("productId", "quantity")
+        WHERE bi."branchId" = ${sourceBranchId}::int
+          AND bi."productId" = lote."productId"
+          AND bi."stock" >= lote."quantity"
+      `;
+      if (descontadas !== items.length) {
+        // Camino raro (una fila no alcanzaba): una lectura para nombrar el producto.
+        const filas = await tx.branchInventory.findMany({
+          where: { branchId: sourceBranchId, productId: { in: productIds } },
+          select: { productId: true, stock: true, product: { select: { name: true } } },
+        });
+        const stockPorId = new Map(filas.map((fila) => [fila.productId, fila]));
+        const sinStock = items.find(
+          (item) => (stockPorId.get(item.productId)?.stock ?? 0) < item.quantity
+        );
+        const nombre = sinStock
+          ? (stockPorId.get(sinStock.productId)?.product.name ?? sinStock.productId)
+          : "el lote";
+        const disponible = sinStock ? (stockPorId.get(sinStock.productId)?.stock ?? 0) : 0;
+        throw new Error(
+          `Stock insuficiente en origen para "${nombre}". Disponible: ${disponible}, Requerido: ${sinStock?.quantity ?? 0}`
+        );
+      }
 
-        await tx.branchInventory.upsert({
-          where: {
-            branchId_productId: { branchId: sourceBranchId, productId: item.productId },
-          },
-          create: { branchId: sourceBranchId, productId: item.productId, stock: newSourceStock },
-          update: { stock: newSourceStock },
-        });
-        await tx.branchInventory.upsert({
-          where: {
-            branchId_productId: { branchId: destBranchId, productId: item.productId },
-          },
-          create: { branchId: destBranchId, productId: item.productId, stock: newDestStock },
-          update: { stock: newDestStock },
-        });
-        await tx.branchMovement.create({
-          data: {
+      // Destino: alta o suma de todo el lote en una sentencia. `lastUpdated` es
+      // @updatedAt: en SQL crudo se escribe a mano, así que la fila lleva NOW().
+      const loteDestino = items.map(
+        (item) =>
+          Prisma.sql`(${destBranchId}::int, ${item.productId}::int, ${item.quantity}::int, NOW())`
+      );
+      await tx.$executeRaw`
+        INSERT INTO "BranchInventory" ("branchId", "productId", "stock", "lastUpdated")
+        VALUES ${Prisma.join(loteDestino)}
+        ON CONFLICT ("branchId", "productId")
+        DO UPDATE SET
+          "stock" = "BranchInventory"."stock" + EXCLUDED."stock",
+          "lastUpdated" = NOW()
+      `;
+
+      // Los 2 movimientos por ítem, en una sola escritura.
+      await tx.branchMovement.createMany({
+        data: items.flatMap((item) => [
+          {
             productId: item.productId,
             branchId: sourceBranchId,
             movementType: "TRANSFER_OUT",
@@ -685,9 +696,7 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
             reference,
             performedBy,
           },
-        });
-        await tx.branchMovement.create({
-          data: {
+          {
             productId: item.productId,
             branchId: destBranchId,
             movementType: "TRANSFER_IN",
@@ -695,15 +704,26 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
             reference,
             performedBy,
           },
-        });
+        ]),
+      });
 
-        itemResults.push({
-          productId: item.productId,
-          quantity: item.quantity,
-          newSourceStock,
-          newDestStock,
-        });
-      }
+      // Saldos finales de las dos sucursales en una sola lectura (sin N+1).
+      const filasFinales = await tx.branchInventory.findMany({
+        where: {
+          branchId: { in: [sourceBranchId, destBranchId] },
+          productId: { in: productIds },
+        },
+        select: { branchId: true, productId: true, stock: true },
+      });
+      const stockFinal = new Map(
+        filasFinales.map((fila) => [`${fila.branchId}:${fila.productId}`, fila.stock])
+      );
+      const itemResults = items.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        newSourceStock: stockFinal.get(`${sourceBranchId}:${item.productId}`) ?? 0,
+        newDestStock: stockFinal.get(`${destBranchId}:${item.productId}`) ?? 0,
+      }));
 
       // El comprobante es el snapshot que viaja al cliente: se tipa como la
       // interfaz (`branchId` y `productId` son el contrato aditivo de S1/S5) y no
@@ -734,7 +754,9 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
         items: itemResults,
         receipt,
       };
-    });
+    },
+      { timeout: ADJUST_STOCK_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 }
+    );
 
     revalidatePath("/inventario");
     revalidatePath("/movimientos");
@@ -761,9 +783,10 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
 }
 
 /**
- * Presupuesto de la transacción del ajuste por lote. El default de Prisma son
- * 5 s: con 31 productos, un viaje por ítem (lock + decremento) lo agotaba y el
- * catch devolvía el error genérico (P2028). Mismo criterio que `purchase.ts`.
+ * Presupuesto de las transacciones de stock por lote (ajuste y traslado). El
+ * default de Prisma son 5 s: con 31 productos, un viaje por ítem (lock +
+ * decremento) lo agotaba y el catch devolvía el error genérico (P2028). Mismo
+ * criterio que `purchase.ts`.
  */
 const ADJUST_STOCK_TRANSACTION_TIMEOUT_MS = 20_000;
 

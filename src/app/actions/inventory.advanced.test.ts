@@ -24,9 +24,17 @@ const mockBranchFindFirst = jest.fn();
 const mockProductFindUnique = jest.fn();
 const mockProductFindMany = jest.fn();
 const mockBranchInventoryFindUnique = jest.fn();
+const mockBranchInventoryFindMany: jest.Mock<Promise<unknown[]>, unknown[]> = jest.fn(
+  async () => []
+);
 const mockBranchInventoryUpsert = jest.fn();
 const mockBranchMovementCreate = jest.fn();
+const mockBranchMovementCreateMany: jest.Mock<Promise<{ count: number }>, unknown[]> = jest.fn(
+  async () => ({ count: 0 })
+);
 const mockBranchMovementFindMany = jest.fn();
+// Escritura en lote del traslado: el lote entero va en una sentencia por lado.
+const mockExecuteRaw: jest.Mock<Promise<number>, unknown[]> = jest.fn(async () => 0);
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -54,17 +62,19 @@ jest.mock("@/lib/prisma", () => ({
         },
         branchInventory: {
           findUnique: (...a: unknown[]) => mockBranchInventoryFindUnique(...a),
-          findMany: jest.fn(async () => []),
+          findMany: (...a: unknown[]) => mockBranchInventoryFindMany(...a),
           upsert: (...a: unknown[]) => mockBranchInventoryUpsert(...a),
         },
         branchMovement: {
           create: (...a: unknown[]) => mockBranchMovementCreate(...a),
+          createMany: (...a: unknown[]) => mockBranchMovementCreateMany(...a),
         },
         // R1: la reserva derivada se lee bajo el lock de la fila de stock.
         pedidoItem: {
           groupBy: jest.fn(async () => []),
         },
         $executeRawUnsafe: jest.fn(async () => undefined),
+        $executeRaw: (...a: unknown[]) => mockExecuteRaw(...a),
       };
       return callback(tx);
     }),
@@ -339,13 +349,20 @@ describe("moveStockBatchBetweenBranches (Fase 3) — atomic batch", () => {
       { id: 1, name: "Jabón", code: "JAB", price: 150 },
       { id: 2, name: "Shampoo", code: "SHA", price: 300 },
     ]);
-    // origin stocks: A=10, B=15 ; dest stocks: A=0 (missing), B=3
-    mockBranchInventoryFindUnique
-      .mockResolvedValueOnce({ stock: 10 }) // origin A
-      .mockResolvedValueOnce({ stock: 15 }) // origin B
-      .mockResolvedValueOnce(null)           // dest A (no row)
-      .mockResolvedValueOnce({ stock: 3 });  // dest B
-    mockBranchInventoryUpsert.mockResolvedValue({ stock: 0 });
+    // stocks de origen en una lectura; el snapshot final cubre las dos sucursales
+    mockBranchInventoryFindMany
+      .mockResolvedValueOnce([
+        { productId: 1, stock: 10 },
+        { productId: 2, stock: 15 },
+      ])
+      .mockResolvedValueOnce([
+        { branchId: 1, productId: 1, stock: 7 },
+        { branchId: 2, productId: 1, stock: 3 },
+        { branchId: 1, productId: 2, stock: 8 },
+        { branchId: 2, productId: 2, stock: 10 },
+      ]);
+    mockExecuteRaw.mockResolvedValue(2);
+    mockBranchMovementCreateMany.mockResolvedValue({ count: 4 });
 
     const result = await moveStockBatchBetweenBranches({
       sourceBranchId: 1,
@@ -372,38 +389,22 @@ describe("moveStockBatchBetweenBranches (Fase 3) — atomic batch", () => {
         ],
       },
     });
-    // 4 upserts (2 per item: origin + dest) and 4 branchMovement.create
-    expect(mockBranchInventoryUpsert).toHaveBeenCalledTimes(4);
-    expect(mockBranchMovementCreate).toHaveBeenCalledTimes(4);
+    // una sentencia por lado: descuento del origen + alta/suma en el destino
+    expect(mockBranchInventoryUpsert).not.toHaveBeenCalled();
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(2);
+    expect(mockBranchMovementCreateMany).toHaveBeenCalledTimes(1);
 
-    // origin decrement (A: 10-3=7), dest increment (A: 0+3=3)
-    expect(mockBranchInventoryUpsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { branchId_productId: { branchId: 1, productId: 1 } },
-        update: { stock: 7 },
-        create: expect.objectContaining({ stock: 7 }),
-      })
-    );
-    expect(mockBranchInventoryUpsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { branchId_productId: { branchId: 2, productId: 1 } },
-        update: { stock: 3 },
-        create: expect.objectContaining({ stock: 3 }),
-      })
-    );
-
-    // all 4 movements share the same reference and performedBy
-    const movements = mockBranchMovementCreate.mock.calls.map((c) => c[0].data);
+    // 2 TRANSFER_OUT (origen) + 2 TRANSFER_IN (destino), una sola escritura
+    const movements = (mockBranchMovementCreateMany.mock.calls[0][0] as {
+      data: Array<{ movementType: string; reference: string; performedBy: string }>;
+    }).data;
     expect(movements).toHaveLength(4);
     const refs = new Set(movements.map((m) => m.reference));
     expect(refs.size).toBe(1);
     expect([...refs][0]).toMatch(/^MOVE-/);
     for (const m of movements) expect(m.performedBy).toBe("u1");
-    // 2 TRANSFER_OUT (origen) + 2 TRANSFER_IN (destino)
-    const out = movements.filter((m) => m.movementType === "TRANSFER_OUT");
-    const inn = movements.filter((m) => m.movementType === "TRANSFER_IN");
-    expect(out).toHaveLength(2);
-    expect(inn).toHaveLength(2);
+    expect(movements.filter((m) => m.movementType === "TRANSFER_OUT")).toHaveLength(2);
+    expect(movements.filter((m) => m.movementType === "TRANSFER_IN")).toHaveLength(2);
   });
 
   it("aborts with full rollback when a later item lacks origin stock", async () => {
@@ -414,9 +415,10 @@ describe("moveStockBatchBetweenBranches (Fase 3) — atomic batch", () => {
       { id: 2, name: "Shampoo" },
     ]);
     // origin stocks: A=2 (insufficient for 5), B=10
-    mockBranchInventoryFindUnique
-      .mockResolvedValueOnce({ stock: 2 })  // origin A
-      .mockResolvedValueOnce({ stock: 10 }); // origin B
+    mockBranchInventoryFindMany.mockResolvedValueOnce([
+      { productId: 1, stock: 2 },
+      { productId: 2, stock: 10 },
+    ]);
     mockBranchInventoryUpsert.mockResolvedValue({ stock: 0 });
 
     const result = await moveStockBatchBetweenBranches({
@@ -432,9 +434,10 @@ describe("moveStockBatchBetweenBranches (Fase 3) — atomic batch", () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain("Jabón");
     expect(result.error).toContain("Disponible: 2, Requerido: 5");
-    // rollback total: no upserts, no movements
+    // rollback total: sin escrituras ni movimientos
+    expect(mockExecuteRaw).not.toHaveBeenCalled();
     expect(mockBranchInventoryUpsert).not.toHaveBeenCalled();
-    expect(mockBranchMovementCreate).not.toHaveBeenCalled();
+    expect(mockBranchMovementCreateMany).not.toHaveBeenCalled();
   });
 
   it("rejects sourceBranchId === destBranchId via zod without opening a transaction", async () => {
@@ -482,5 +485,120 @@ describe("moveStockBatchBetweenBranches (Fase 3) — atomic batch", () => {
     expect(zero.error).toContain("mayor a 0");
 
     expect(mockBranchFindFirst).not.toHaveBeenCalled();
+  });
+});
+
+// ===========================================================================
+// Lotes grandes: el mismo defecto que tenía la salida de 31 productos. El
+// traslado hacía, dentro de una transacción interactiva, 2 lecturas + 4
+// escrituras por ítem: ~6 viajes por producto hasta el pooler remoto agotan
+// los 5 s que Prisma da por defecto (P2028) y el catch devuelve el error
+// genérico. 31 ítems ≈ 191 viajes. El arreglo deja una escritura por lado y un
+// presupuesto de transacción explícito.
+// ===========================================================================
+describe("moveStockBatchBetweenBranches: lote de 31 productos", () => {
+  const items = Array.from({ length: 31 }, (_, i) => ({ productId: 100 + i, quantity: 2 }));
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockBranchFindFirst.mockResolvedValueOnce({ id: 1, name: "Origen", code: "ORI" });
+    mockBranchFindFirst.mockResolvedValueOnce({ id: 2, name: "Destino", code: "DES" });
+    mockProductFindMany.mockResolvedValue(
+      items.map((item) => ({
+        id: item.productId,
+        name: `Producto ${item.productId}`,
+        code: `P${item.productId}`,
+        price: 100,
+      }))
+    );
+    // Stocks de origen del lote, en una lectura.
+    mockBranchInventoryFindMany.mockResolvedValueOnce(
+      items.map((item) => ({ productId: item.productId, stock: 10 }))
+    );
+    mockExecuteRaw.mockResolvedValue(items.length);
+    mockBranchMovementCreateMany.mockResolvedValue({ count: items.length * 2 });
+  });
+
+  it("mueve el lote en una sentencia por lado en vez de 4 escrituras por producto", async () => {
+    // Snapshot final: ambas sucursales en una lectura más.
+    mockBranchInventoryFindMany.mockResolvedValueOnce(
+      items.flatMap((item) => [
+        { branchId: 1, productId: item.productId, stock: 8 },
+        { branchId: 2, productId: item.productId, stock: item.quantity },
+      ])
+    );
+
+    const result = await moveStockBatchBetweenBranches({
+      sourceBranchId: 1,
+      destBranchId: 2,
+      performedBy: "u1",
+      items,
+    });
+
+    expect(result.success).toBe(true);
+    // Un upsert de origen + uno de destino + 2 altas por producto era el N+1.
+    expect(mockBranchInventoryUpsert).not.toHaveBeenCalled();
+    expect(mockBranchMovementCreate).not.toHaveBeenCalled();
+    // Lecturas: stocks de origen + snapshot final. Escrituras: origen y destino.
+    expect(mockBranchInventoryFindMany).toHaveBeenCalledTimes(2);
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(2);
+    expect(mockBranchMovementCreateMany).toHaveBeenCalledTimes(1);
+    expect(
+      (mockBranchMovementCreateMany.mock.calls[0][0] as { data: unknown[] }).data
+    ).toHaveLength(62);
+    // El comprobante sigue completo: saldos de origen y destino por producto.
+    const receipt = (
+      result.data as { receipt: { rows: Array<{ stock: number; sourceStock: number }> } }
+    ).receipt;
+    expect(receipt.rows).toHaveLength(31);
+    expect(receipt.rows[0]).toMatchObject({ stock: 2, sourceStock: 8 });
+  });
+
+  it("la transacción lleva presupuesto explícito en vez de los 5 s por defecto", async () => {
+    mockBranchInventoryFindMany.mockResolvedValueOnce(
+      items.flatMap((item) => [
+        { branchId: 1, productId: item.productId, stock: 8 },
+        { branchId: 2, productId: item.productId, stock: item.quantity },
+      ])
+    );
+
+    await moveStockBatchBetweenBranches({
+      sourceBranchId: 1,
+      destBranchId: 2,
+      performedBy: "u1",
+      items,
+    });
+
+    const { prisma: prismaMock } = jest.requireMock<{
+      prisma: { $transaction: jest.Mock };
+    }>("@/lib/prisma");
+    expect(prismaMock.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      timeout: 20_000,
+      maxWait: 10_000,
+    });
+  });
+
+  it("si el descuento condicional deja una fila sin descontar, nombra el producto", async () => {
+    // El UPDATE condicional tocó una fila menos: una no alcanzaba.
+    mockExecuteRaw.mockResolvedValueOnce(items.length - 1);
+    mockBranchInventoryFindMany.mockResolvedValueOnce(
+      items.map((item) => ({
+        productId: item.productId,
+        stock: item.productId === 105 ? 1 : 10,
+        product: { name: item.productId === 105 ? "Campera" : `Producto ${item.productId}` },
+      }))
+    );
+
+    const result = await moveStockBatchBetweenBranches({
+      sourceBranchId: 1,
+      destBranchId: 2,
+      performedBy: "u1",
+      items,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Stock insuficiente en origen");
+    expect(result.error).toContain("Campera");
+    expect(mockBranchMovementCreateMany).not.toHaveBeenCalled();
   });
 });
