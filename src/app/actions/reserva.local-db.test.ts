@@ -172,7 +172,8 @@ describe("reserva derivada R1 (integración, base local)", () => {
 
     const venta = await ventas.registerSale({
       branchId: origenId,
-      items: [{ productId: prenda.id, price: 12000, quantity: 1 }],
+      // La prenda tiene talles: la venta tiene que decir de qué combinación sale.
+      items: [{ productId: prenda.id, price: 12000, quantity: 1, talle: "Único" }],
     });
 
     expect(venta.success).toBe(false);
@@ -253,7 +254,7 @@ describe("reserva derivada R1 (integración, base local)", () => {
     // Con la reserva viva, la venta no pasa (misma prenda, mismo stock 1).
     const bloqueada = await ventas.registerSale({
       branchId: origenId,
-      items: [{ productId: prenda.id, price: 12000, quantity: 1 }],
+      items: [{ productId: prenda.id, price: 12000, quantity: 1, talle: "Único" }],
     });
     expect(bloqueada.success).toBe(false);
 
@@ -265,7 +266,7 @@ describe("reserva derivada R1 (integración, base local)", () => {
 
     const liberada = await ventas.registerSale({
       branchId: origenId,
-      items: [{ productId: prenda.id, price: 12000, quantity: 1 }],
+      items: [{ productId: prenda.id, price: 12000, quantity: 1, talle: "Único" }],
     });
     expect(liberada.success).toBe(true);
     expect(await stockEn(origenId, prenda.id)).toBe(0);

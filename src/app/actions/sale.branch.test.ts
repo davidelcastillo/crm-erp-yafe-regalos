@@ -46,6 +46,12 @@ jest.mock("@/lib/prisma", () => ({
         pedidoItem: {
           groupBy: jest.fn(async () => []),
         },
+        // Stock por combinación: sin talles, la prenda no tiene combinaciones.
+        prendaTalle: {
+          findMany: jest.fn(async () => []),
+          updateMany: jest.fn(async () => ({ count: 1 })),
+          findUnique: jest.fn(async () => null),
+        },
         $executeRawUnsafe: jest.fn(async () => undefined),
         customer: { update: (...args: unknown[]) => mockCustomerUpdate(...args) },
       };

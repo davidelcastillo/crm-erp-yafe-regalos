@@ -17,7 +17,7 @@ import {
 } from "@/lib/validations/branchMovement";
 import { exportInventorySchema } from "@/lib/validations/export";
 import { sortProducts } from "@/lib/product-order";
-import { verificarDisponible } from "@/lib/reserva";
+import { moverCombinaciones, verificarDisponible } from "@/lib/reserva";
 import {
   buildExportFileName,
   generateProductsPdf,
@@ -115,6 +115,19 @@ const adjustProductStockSchema = z.object({
   productId: z.number().int().positive("Producto inválido"),
   branchId: z.number().int().positive("Sucursal inválida"),
   change: z.number().int("El cambio debe ser un entero"),
+  // Combinación (talle + variante) cuando la prenda tiene talles.
+  talle: z
+    .string()
+    .trim()
+    .max(20, "Máximo 20 caracteres")
+    .nullish()
+    .transform((valor) => (valor ? valor : undefined)),
+  variante: z
+    .string()
+    .trim()
+    .max(40, "La variante es muy larga")
+    .nullish()
+    .transform((valor) => (valor ? valor : undefined)),
 });
 
 /**
@@ -149,6 +162,53 @@ export async function getProductStock(data: unknown) {
   }
 }
 
+const getCombinacionesSchema = z.object({
+  branchId: z.number().int().positive("Sucursal inválida"),
+  productId: z.number().int().positive("Producto inválido"),
+});
+
+/**
+ * Combinaciones (talle + variante) de un producto con su stock. El stock por
+ * combinación vive en `PrendaTalle.cantidad`, que es por producto: `branchId`
+ * solo verifica que la sucursal exista y esté activa. Un producto sin talles
+ * devuelve la lista vacía (el stock es el de la sucursal, sin combinaciones).
+ */
+export async function getCombinacionesDisponibles(data: unknown) {
+  try {
+    const auth = await requireAdmin();
+    if (!auth.ok) return { success: false as const, error: auth.error };
+
+    const { branchId, productId } = getCombinacionesSchema.parse(data);
+
+    const branch = await prisma.branch.findFirst({
+      where: { id: branchId, isActive: true },
+      select: { id: true },
+    });
+    if (!branch) return { success: false, error: "Sucursal inválida o inactiva" };
+
+    const combinaciones = await prisma.prendaTalle.findMany({
+      where: { productId },
+      orderBy: [{ talle: "asc" }, { variante: "asc" }],
+      select: { talle: true, variante: true, cantidad: true },
+    });
+
+    return {
+      success: true,
+      data: combinaciones.map((fila) => ({
+        talle: fila.talle,
+        variante: fila.variante,
+        stock: fila.cantidad,
+      })),
+    };
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { success: false, error: error.issues.map((e) => e.message).join(", ") };
+    }
+    console.error("Error fetching product combinations:", error);
+    return { success: false, error: "Error al obtener las combinaciones del producto" };
+  }
+}
+
 /**
  * Adjust the stock level for a product at a specific branch.
  * Positive `change` increases stock (e.g., purchases), negative decreases (e.g., sales).
@@ -160,9 +220,8 @@ export async function adjustProductStock(data: unknown) {
     const auth = await requireAdmin();
     if (!auth.ok) return { success: false as const, error: auth.error };
 
-    const { productId, branchId, change } = adjustProductStockSchema.parse(
-      data
-    );
+    const { productId, branchId, change, talle, variante } =
+      adjustProductStockSchema.parse(data);
 
     const result = await prisma.$transaction(async (tx) => {
       // Lock the inventory row to prevent race conditions
@@ -186,9 +245,20 @@ export async function adjustProductStock(data: unknown) {
       if (change < 0) {
         await verificarDisponible(tx, {
           branchId,
-          items: [{ productId, cantidad: -change }],
+          items: [{ productId, cantidad: -change, talle, variante }],
           accion: "el ajuste",
         });
+      }
+
+      // S3/S4: el total de la sucursal es la suma de las combinaciones, así que
+      // el ajuste mueve también la combinación cuando viene (y la exige si la
+      // prenda tiene talles).
+      if (change !== 0) {
+        await moverCombinaciones(
+          tx,
+          [{ productId, cantidad: Math.abs(change), talle, variante }],
+          { signo: change > 0 ? 1 : -1 }
+        );
       }
 
       const updated = await tx.branchInventory.upsert({
@@ -223,6 +293,9 @@ export async function adjustProductStock(data: unknown) {
       };
     }
     if (error instanceof Error && error.message.includes("Stock insuficiente")) {
+      return { success: false, error: error.message };
+    }
+    if (error instanceof Error && error.message.includes("combinación")) {
       return { success: false, error: error.message };
     }
     console.error("Error adjusting product stock:", error);
@@ -560,9 +633,22 @@ export async function moveStockBetweenBranches(data: unknown) {
 }
 
 /**
+ * Cantidad total por producto: el stock de la sucursal es la suma de sus
+ * combinaciones (S3), así que las escrituras por lote de `BranchInventory` van
+ * por producto y los movimientos van por combinación.
+ */
+const totalesPorProducto = (items: Array<{ productId: number; quantity: number }>) => {
+  const totales = new Map<number, number>();
+  for (const item of items) {
+    totales.set(item.productId, (totales.get(item.productId) ?? 0) + item.quantity);
+  }
+  return [...totales].map(([productId, quantity]) => ({ productId, quantity }));
+};
+
+/**
  * Mueve un LOTE de productos (con cantidades distintas) entre dos sucursales
  * en UNA operación atómica dentro de un único `$transaction`.
- *
+ * *
  * Duplicación controlada del patrón de `moveStockBetweenBranches` (mismos
  * mensajes, mismo formato `MOVE-<ts>`) para NO tocar la action single-product
  * existente. Verifica TODOS los ítems (sucursales activas, productos activos,
@@ -598,12 +684,13 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
       }
 
       // 2. Verificar productos activos (TODOS)
-      const productIds = items.map((i) => i.productId);
+      const productIds = [...new Set(items.map((i) => i.productId))];
+      const totales = totalesPorProducto(items);
       const products = await tx.product.findMany({
         where: { id: { in: productIds }, active: true },
         select: { id: true, name: true, code: true, price: true },
       });
-      if (products.length !== items.length) {
+      if (products.length !== productIds.length) {
         const found = new Set(products.map((p) => p.id));
         const missing = productIds.find((id) => !found.has(id));
         throw new Error(`Producto no encontrado o inactivo: ID ${missing}`);
@@ -616,7 +703,7 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
         select: { productId: true, stock: true },
       });
       const stockOrigen = new Map(originRows.map((fila) => [fila.productId, fila.stock]));
-      items.forEach((item) => {
+      totales.forEach((item) => {
         const available = stockOrigen.get(item.productId) ?? 0;
         if (available < item.quantity) {
           throw new Error(
@@ -628,10 +715,27 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
       // 3b. R1: el lote entero se cae si alguna unidad está reservada.
       await verificarDisponible(tx, {
         branchId: sourceBranchId,
-        items: items.map((item) => ({ productId: item.productId, cantidad: item.quantity })),
+        items: items.map((item) => ({
+          productId: item.productId,
+          cantidad: item.quantity,
+          talle: item.talle,
+          variante: item.variante,
+        })),
         accion: "el movimiento",
         lugar: " en origen",
       });
+
+      // 3c. La combinación tiene que existir y alcanzar. `PrendaTalle` es por
+      // producto: el traslado no la mueve, solo cambia la sucursal del stock (S3).
+      await moverCombinaciones(
+        tx,
+        items.map((item) => ({
+          productId: item.productId,
+          cantidad: item.quantity,
+          talle: item.talle,
+          variante: item.variante,
+        }))
+      );
 
       // 4. reference común a TODO el lote
       const reference = `MOVE-${Date.now()}`;
@@ -640,7 +744,7 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
       // el presupuesto de la transacción (ver `ADJUST_STOCK_TRANSACTION_TIMEOUT_MS`).
       // Origen: decremento condicional, mismo criterio que registerSale: solo
       // descuenta si hay stock suficiente, así no queda stock negativo.
-      const lote = items.map(
+      const lote = totales.map(
         (item) => Prisma.sql`(${item.productId}::int, ${item.quantity}::int)`
       );
       const descontadas = await tx.$executeRaw`
@@ -651,14 +755,14 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
           AND bi."productId" = lote."productId"
           AND bi."stock" >= lote."quantity"
       `;
-      if (descontadas !== items.length) {
+      if (descontadas !== totales.length) {
         // Camino raro (una fila no alcanzaba): una lectura para nombrar el producto.
         const filas = await tx.branchInventory.findMany({
           where: { branchId: sourceBranchId, productId: { in: productIds } },
           select: { productId: true, stock: true, product: { select: { name: true } } },
         });
         const stockPorId = new Map(filas.map((fila) => [fila.productId, fila]));
-        const sinStock = items.find(
+        const sinStock = totales.find(
           (item) => (stockPorId.get(item.productId)?.stock ?? 0) < item.quantity
         );
         const nombre = sinStock
@@ -672,7 +776,7 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
 
       // Destino: alta o suma de todo el lote en una sentencia. `lastUpdated` es
       // @updatedAt: en SQL crudo se escribe a mano, así que la fila lleva NOW().
-      const loteDestino = items.map(
+      const loteDestino = totales.map(
         (item) =>
           Prisma.sql`(${destBranchId}::int, ${item.productId}::int, ${item.quantity}::int, NOW())`
       );
@@ -685,13 +789,15 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
           "lastUpdated" = NOW()
       `;
 
-      // Los 2 movimientos por ítem, en una sola escritura.
+      // Los 2 movimientos por ítem (combinación incluida), en una sola escritura.
       await tx.branchMovement.createMany({
         data: items.flatMap((item) => [
           {
             productId: item.productId,
             branchId: sourceBranchId,
             movementType: "TRANSFER_OUT",
+            talle: item.talle ?? null,
+            variante: item.variante ?? null,
             quantity: item.quantity,
             reference,
             performedBy,
@@ -700,6 +806,8 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
             productId: item.productId,
             branchId: destBranchId,
             movementType: "TRANSFER_IN",
+            talle: item.talle ?? null,
+            variante: item.variante ?? null,
             quantity: item.quantity,
             reference,
             performedBy,
@@ -777,6 +885,9 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
     if (error instanceof Error && error.message.includes("no encontrado")) {
       return { success: false, error: error.message };
     }
+    if (error instanceof Error && error.message.includes("combinación")) {
+      return { success: false, error: error.message };
+    }
     console.error("Error moving stock batch between branches:", error);
     return { success: false, error: "Error al mover stock entre sucursales" };
   }
@@ -823,21 +934,42 @@ export async function adjustBranchStockBatch(data: unknown) {
         if (movementType === "EXIT") {
           await verificarDisponible(tx, {
             branchId,
-            items: items.map((item) => ({ productId: item.productId, cantidad: item.quantity })),
+            items: items.map((item) => ({
+              productId: item.productId,
+              cantidad: item.quantity,
+              talle: item.talle,
+              variante: item.variante,
+            })),
             accion: "el ajuste",
           });
         }
 
+        // S3/S4: el stock de la sucursal es la suma de las combinaciones, así que
+        // el ajuste mueve la combinación (y la exige si la prenda tiene talles).
+        await moverCombinaciones(
+          tx,
+          items.map((item) => ({
+            productId: item.productId,
+            cantidad: item.quantity,
+            talle: item.talle,
+            variante: item.variante,
+          })),
+          { signo: movementType === "ENTRY" ? 1 : -1 }
+        );
+
         // Una sola sentencia para todo el lote: con un viaje por producto, 31
         // ítems agotaban el presupuesto de la transacción (ver el comentario de
-        // `ADJUST_STOCK_TRANSACTION_TIMEOUT_MS`).
-        const lote = items.map(
+        // `ADJUST_STOCK_TRANSACTION_TIMEOUT_MS`). Va por producto: dos
+        // combinaciones del mismo producto no pueden ser dos filas de `VALUES`
+        // en el mismo `UPDATE`/`INSERT`.
+        const totales = totalesPorProducto(items);
+        const lote = totales.map(
           (item) => Prisma.sql`(${branchId}::int, ${item.productId}::int, ${item.quantity}::int)`
         );
         if (movementType === "ENTRY") {
           // `lastUpdated` es @updatedAt: en SQL crudo se escribe a mano, así que la
           // fila lleva un cuarto valor (NOW()) además de sucursal, producto y stock.
-          const loteConFecha = items.map(
+          const loteConFecha = totales.map(
             (item) =>
               Prisma.sql`(${branchId}::int, ${item.productId}::int, ${item.quantity}::int, NOW())`
           );
@@ -860,14 +992,14 @@ export async function adjustBranchStockBatch(data: unknown) {
               AND bi."productId" = lote."productId"
               AND bi."stock" >= lote."quantity"
           `;
-          if (descontadas !== items.length) {
+          if (descontadas !== totales.length) {
             // Camino raro (una fila no alcanzaba): una lectura para nombrarla.
             const filas = await tx.branchInventory.findMany({
               where: { branchId, productId: { in: items.map((i) => i.productId) } },
               select: { productId: true, stock: true, product: { select: { name: true } } },
             });
             const stockPorId = new Map(filas.map((fila) => [fila.productId, fila]));
-            const sinStock = items.find(
+            const sinStock = totales.find(
               (item) => (stockPorId.get(item.productId)?.stock ?? 0) < item.quantity
             );
             throw new Error(
@@ -889,6 +1021,8 @@ export async function adjustBranchStockBatch(data: unknown) {
             productId: item.productId,
             branchId,
             movementType,
+            talle: item.talle ?? null,
+            variante: item.variante ?? null,
             quantity: item.quantity,
             reference: motivo,
             performedBy,
@@ -946,6 +1080,9 @@ export async function adjustBranchStockBatch(data: unknown) {
       };
     }
     if (error instanceof Error && error.message.includes("Stock insuficiente")) {
+      return { success: false, error: error.message };
+    }
+    if (error instanceof Error && error.message.includes("combinación")) {
       return { success: false, error: error.message };
     }
     if (error instanceof Error && error.message.includes("inactiva")) {

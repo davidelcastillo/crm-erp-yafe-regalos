@@ -20,6 +20,9 @@ export type ItemVentaTx = {
   /** Precio unitario ya decidido por el servidor. */
   price: Prisma.Decimal.Value;
   quantity: number;
+  /** Combinación vendida (talle + variante) cuando la prenda tiene talles. */
+  talle?: string | null;
+  variante?: string | null;
 };
 
 export type VentaTxInput = {
@@ -92,6 +95,8 @@ export async function registrarVentaTx(tx: Prisma.TransactionClient, venta: Vent
       productId: item.productId,
       price: item.price,
       quantity: item.quantity,
+      talle: item.talle ?? null,
+      variante: item.variante ?? null,
       subtotal: new Prisma.Decimal(item.price).mul(item.quantity),
     })),
   });
@@ -103,6 +108,8 @@ export async function registrarVentaTx(tx: Prisma.TransactionClient, venta: Vent
         productId: item.productId,
         branchId,
         movementType: "EXIT" as const,
+        talle: item.talle ?? null,
+        variante: item.variante ?? null,
         quantity: item.quantity,
         reference: reference ? `${reference} SALE-${sale.id}` : `SALE-${sale.id}`,
         performedBy,

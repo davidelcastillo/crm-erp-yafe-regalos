@@ -138,6 +138,9 @@ model SaleItem {
   saleId    Int
   productId Int
   price     Decimal @db.Decimal(10, 2)
+  // Combinación vendida (prendas con talles/variantes). Vacío = sin variante.
+  talle     String?
+  variante  String?
   quantity  Int
   subtotal  Decimal @db.Decimal(10, 2)
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -190,6 +193,9 @@ model BranchMovement {
   branchId     Int
   branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade, name: "BranchMovements")
   movementType MovementType // ENUM: ENTRY, EXIT, TRANSFER_IN, TRANSFER_OUT, ADJUSTMENT
+  // Combinación movida (prendas con talles/variantes). Vacío = sin variante.
+  talle     String?
+  variante  String?
   quantity     Int
   reference    String? // e.g., purchase id, sale id, etc.
   createdAt    DateTime     @default(now())

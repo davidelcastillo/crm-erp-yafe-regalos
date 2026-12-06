@@ -8,13 +8,27 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { PaymentMethod, computePayment } from "@/lib/utils/payment";
 import { registrarVentaTx } from "@/lib/sale-registration";
-import { verificarDisponible } from "@/lib/reserva";
+import { moverCombinaciones, verificarDisponible } from "@/lib/reserva";
 
 // Schema para un item de venta
 const saleItemSchema = z.object({
   productId: z.number().int().positive("Producto inválido"),
   price: z.number().positive("El precio debe ser mayor a 0"),
   quantity: z.number().int().positive("La cantidad debe ser mayor a 0"),
+  // Combinación (talle + variante) cuando la prenda tiene talles: es de dónde
+  // sale la unidad. Vacía = producto sin talles.
+  talle: z
+    .string()
+    .trim()
+    .max(20, "Máximo 20 caracteres")
+    .nullish()
+    .transform((valor) => (valor ? valor : undefined)),
+  variante: z
+    .string()
+    .trim()
+    .max(40, "La variante es muy larga")
+    .nullish()
+    .transform((valor) => (valor ? valor : undefined)),
 });
 
 // Schema para registrar una venta con múltiples productos
@@ -100,6 +114,13 @@ export async function registerSale(data: unknown) {
 
     // Paso: Transacción atómica. El cuerpo vive en `sale-registration` porque
     // `cobrarPedido` registra la misma venta desde su propia transacción.
+    const itemsReserva = validatedData.items.map((item) => ({
+      productId: item.productId,
+      cantidad: item.quantity,
+      talle: item.talle,
+      variante: item.variante,
+    }));
+
     const result = await prisma.$transaction(async (tx) => {
       // R1: el mostrador no puede llevarse unidades que un pedido RESERVADO
       // tiene tomadas. Va acá y no en el helper de la venta porque el lock y el
@@ -107,12 +128,13 @@ export async function registerSale(data: unknown) {
       // cobro de un pedido ya valida su propia reserva antes de llegar acá.
       await verificarDisponible(tx, {
         branchId: validatedData.branchId,
-        items: validatedData.items.map((item) => ({
-          productId: item.productId,
-          cantidad: item.quantity,
-        })),
+        items: itemsReserva,
         accion: "la venta",
       });
+
+      // S3/S4: la unidad sale de su combinación (`PrendaTalle`) dentro de la
+      // misma transacción que el descuento del total de la sucursal.
+      await moverCombinaciones(tx, itemsReserva, { signo: -1 });
 
       return registrarVentaTx(tx, {
         branchId: validatedData.branchId,
@@ -140,7 +162,10 @@ export async function registerSale(data: unknown) {
       };
     }
     // Preserve business-logic error messages (e.g. insufficient stock)
-    if (error instanceof Error && error.message.includes("Stock insuficiente")) {
+    if (
+      error instanceof Error &&
+      (error.message.includes("Stock insuficiente") || error.message.includes("combinación"))
+    ) {
       return { success: false, error: error.message };
     }
     console.error("Error registering sale:", error);

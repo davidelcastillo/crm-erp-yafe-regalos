@@ -19,8 +19,16 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 
-/** Unidades que una operación quiere llevarse de un producto. */
-export type ItemReserva = { productId: number; cantidad: number };
+/**
+ * Unidades que una operación quiere llevarse de un producto, con la combinación
+ * (talle + variante) cuando la prenda tiene talles.
+ */
+export type ItemReserva = {
+  productId: number;
+  cantidad: number;
+  talle?: string | null;
+  variante?: string | null;
+};
 
 /**
  * Advisory lock de la fila de inventario (producto + sucursal) hasta el commit:
@@ -61,6 +69,167 @@ export async function reservadoPorProducto(
   return new Map(filas.map((fila) => [fila.productId, fila._sum.cantidad ?? 0]));
 }
 
+// ---------------------------------------------------------------------------
+// Stock por combinación (talle + variante)
+//
+// El stock de cada combinación vive en `PrendaTalle.cantidad`, por producto (no
+// por sucursal); `BranchInventory.stock` sigue siendo el total de la sucursal,
+// que es la suma de sus combinaciones (S3). Por eso la venta y la salida tocan
+// las dos filas y el traslado entre sucursales no toca `PrendaTalle`: la unidad
+// cambia de sucursal, no de combinación.
+// ---------------------------------------------------------------------------
+
+type CombinacionPedida = {
+  productId: number;
+  talle: string;
+  variante: string;
+  cantidad: number;
+};
+
+/** Clave de la combinación, la misma de la PK de `PrendaTalle`. */
+const claveCombinacion = (talle: string, variante: string) => JSON.stringify([talle, variante]);
+
+/** «Talle 20 / Rojo»: lo que el usuario lee en el mensaje. */
+const etiquetaCombinacion = (combinacion: CombinacionPedida) =>
+  combinacion.variante ? `${combinacion.talle} / ${combinacion.variante}` : combinacion.talle;
+
+const nombreProducto = async (tx: Prisma.TransactionClient, productId: number) =>
+  (await tx.product.findUnique({ where: { id: productId }, select: { name: true } }))?.name ??
+  String(productId);
+
+/** Stock de cada combinación (`PrendaTalle.cantidad`), por producto. */
+async function stockPorCombinacion(
+  tx: Prisma.TransactionClient,
+  productIds: number[]
+): Promise<Map<number, Map<string, number>>> {
+  if (productIds.length === 0) return new Map();
+  const filas = await tx.prendaTalle.findMany({
+    where: { productId: { in: productIds } },
+    select: { productId: true, talle: true, variante: true, cantidad: true },
+  });
+  const porProducto = new Map<number, Map<string, number>>();
+  for (const fila of filas) {
+    const combinaciones = porProducto.get(fila.productId) ?? new Map<string, number>();
+    combinaciones.set(claveCombinacion(fila.talle, fila.variante), fila.cantidad);
+    porProducto.set(fila.productId, combinaciones);
+  }
+  return porProducto;
+}
+
+/**
+ * Combinaciones que pide la operación, con la cantidad sumada por combinación.
+ *
+ * `exigir` distingue los dos modos: la venta, el ajuste y el traslado no pueden
+ * mover una prenda con talles sin decir de qué combinación salen (`true`),
+ * mientras que `verificarDisponible` solo opina sobre la combinación que viene
+ * (`false`), porque el cierre de control de stock ajusta por producto.
+ */
+async function combinacionesPedidas(
+  tx: Prisma.TransactionClient,
+  items: ItemReserva[],
+  exigir: boolean
+): Promise<CombinacionPedida[]> {
+  const stock = await stockPorCombinacion(tx, [...new Set(items.map((item) => item.productId))]);
+  const pedidas = new Map<string, CombinacionPedida>();
+  for (const item of items) {
+    // Producto sin talles: se comporta como siempre (talle y variante nulos).
+    if (!stock.has(item.productId)) continue;
+    const talle = item.talle?.trim() ?? "";
+    if (!talle) {
+      if (!exigir) continue;
+      throw new Error(
+        `La prenda "${await nombreProducto(tx, item.productId)}" tiene talles: falta la combinación (talle y variante)`
+      );
+    }
+    const variante = item.variante?.trim() ?? "";
+    const clave = `${item.productId}:${claveCombinacion(talle, variante)}`;
+    const acumulada = pedidas.get(clave) ?? {
+      productId: item.productId,
+      talle,
+      variante,
+      cantidad: 0,
+    };
+    acumulada.cantidad += item.cantidad;
+    pedidas.set(clave, acumulada);
+  }
+  return [...pedidas.values()];
+}
+
+const disponibleDe = (
+  stock: Map<number, Map<string, number>>,
+  combinacion: CombinacionPedida
+): number | undefined =>
+  stock.get(combinacion.productId)?.get(claveCombinacion(combinacion.talle, combinacion.variante));
+
+const mensajeInsuficiente = (
+  nombre: string,
+  combinacion: CombinacionPedida,
+  disponible: number
+) =>
+  `Stock insuficiente para la combinación "${etiquetaCombinacion(combinacion)}" de "${nombre}": Disponible: ${disponible}, Requerido: ${combinacion.cantidad}`;
+
+/**
+ * Valida las combinaciones que vienen en los ítems: tienen que existir en
+ * `PrendaTalle` y alcanzar la cantidad pedida. Un ítem sin combinación no opina
+ * (producto sin talles, o el ajuste por producto del cierre de control de stock).
+ */
+export async function verificarCombinaciones(
+  tx: Prisma.TransactionClient,
+  items: ItemReserva[]
+): Promise<void> {
+  const pedidas = await combinacionesPedidas(tx, items, false);
+  if (pedidas.length === 0) return;
+  const stock = await stockPorCombinacion(tx, [...new Set(pedidas.map((p) => p.productId))]);
+  for (const pedida of pedidas) {
+    const disponible = disponibleDe(stock, pedida);
+    if (disponible !== undefined && disponible >= pedida.cantidad) continue;
+    throw new Error(
+      mensajeInsuficiente(await nombreProducto(tx, pedida.productId), pedida, disponible ?? 0)
+    );
+  }
+}
+
+/**
+ * Mueve el stock de cada combinación en `PrendaTalle`: `signo -1` descuenta
+ * (condicional, así dos operaciones a la vez no dejan el saldo en negativo) y
+ * `+1` ingresa. Sin `signo` solo valida: es lo que hace el traslado entre
+ * sucursales, donde el total por combinación no cambia (S3).
+ */
+export async function moverCombinaciones(
+  tx: Prisma.TransactionClient,
+  items: ItemReserva[],
+  opciones: { signo?: 1 | -1 } = {}
+): Promise<void> {
+  const pedidas = await combinacionesPedidas(tx, items, true);
+  const signo = opciones.signo;
+  if (pedidas.length === 0 || signo === undefined) return;
+
+  for (const pedida of pedidas) {
+    const where = { productId: pedida.productId, talle: pedida.talle, variante: pedida.variante };
+    const resultado = await tx.prendaTalle.updateMany({
+      where: signo === 1 ? where : { ...where, cantidad: { gte: pedida.cantidad } },
+      data: {
+        cantidad:
+          signo === 1 ? { increment: pedida.cantidad } : { decrement: pedida.cantidad },
+      },
+    });
+    if (resultado.count > 0) continue;
+
+    // Camino de error: una lectura para nombrar el disponible real.
+    const fila = await tx.prendaTalle.findUnique({
+      where: { productId_talle_variante: where },
+      select: { cantidad: true },
+    });
+    throw new Error(
+      mensajeInsuficiente(
+        await nombreProducto(tx, pedida.productId),
+        pedida,
+        fila?.cantidad ?? 0
+      )
+    );
+  }
+}
+
 /**
  * Chequeo R1 bajo lock: `stock − reservado ≥ cantidad` por producto, con las
  * cantidades repetidas del mismo producto sumadas. Lanza `Stock insuficiente …`
@@ -74,6 +243,11 @@ export async function verificarDisponible(
   tx: Prisma.TransactionClient,
   opciones: { branchId: number; items: ItemReserva[]; accion: string; lugar?: string }
 ): Promise<void> {
+  // S4: la combinación, cuando viene, tiene que existir y alcanzar. El total de
+  // la sucursal es la suma de las combinaciones (S3): con él solo no se sabe si
+  // queda la unidad del talle que el cliente se lleva.
+  await verificarCombinaciones(tx, opciones.items);
+
   const pedidoPorProducto = new Map<number, number>();
   for (const item of opciones.items) {
     pedidoPorProducto.set(

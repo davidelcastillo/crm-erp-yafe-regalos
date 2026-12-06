@@ -45,6 +45,38 @@ export type AssignStockValues = z.infer<typeof assignStockSchema>;
 export type GetMovementsFilters = z.infer<typeof getMovementsFiltersSchema>;
 
 /**
+ * Combinación de un ítem (talle + variante), cuando la prenda tiene talles: es
+ * la clave de `PrendaTalle`, donde vive el stock de cada combinación. Vacía o
+ * ausente = producto sin talles, comportamiento de siempre.
+ */
+const talleSchema = z
+  .string()
+  .trim()
+  .max(20, "Máximo 20 caracteres")
+  .nullish()
+  .transform((valor) => (valor ? valor : undefined));
+
+const varianteSchema = z
+  .string()
+  .trim()
+  .max(40, "La variante es muy larga")
+  .nullish()
+  .transform((valor) => (valor ? valor : undefined));
+
+const itemLoteSchema = z.object({
+  productId: z.number().int().positive("Producto inválido"),
+  quantity: z.number().int().positive("La cantidad debe ser mayor a 0"),
+  talle: talleSchema,
+  variante: varianteSchema,
+});
+
+/** La clave de la fila es producto + talle + variante: repetirla duplica el stock. */
+const combinacionesUnicas = (items: Array<z.infer<typeof itemLoteSchema>>) =>
+  new Set(
+    items.map((item) => JSON.stringify([item.productId, item.talle ?? "", item.variante ?? ""]))
+  ).size === items.length;
+
+/**
  * Schema para mover un LOTE de productos (con cantidades distintas) entre dos
  * sucursales en una única operación atómica. Aditivo: no modifica
  * `moveStockSchema`/`assignStockSchema`.
@@ -54,17 +86,11 @@ export const moveStockBatchSchema = z
     sourceBranchId: z.number().int().positive("Sucursal origen requerida"),
     destBranchId: z.number().int().positive("Sucursal destino requerida"),
     items: z
-      .array(
-        z.object({
-          productId: z.number().int().positive("Producto inválido"),
-          quantity: z.number().int().positive("La cantidad debe ser mayor a 0"),
-        })
-      )
+      .array(itemLoteSchema)
       .min(1, "Seleccioná al menos un producto")
-      .refine(
-        (items) => new Set(items.map((i) => i.productId)).size === items.length,
-        { message: "No se permiten productos duplicados en el lote" }
-      ),
+      .refine(combinacionesUnicas, {
+        message: "No se permiten productos duplicados en el lote",
+      }),
     performedBy: z.string().min(1, "El responsable es requerido").max(100),
   })
   .refine((d) => d.sourceBranchId !== d.destBranchId, {
@@ -83,17 +109,11 @@ export const adjustStockBatchSchema = z.object({
   branchId: z.number().int().positive("Sucursal inválida"),
   movementType: z.enum(["ENTRY", "EXIT"]),
   items: z
-    .array(
-      z.object({
-        productId: z.number().int().positive("Producto inválido"),
-        quantity: z.number().int().positive("La cantidad debe ser mayor a 0"),
-      })
-    )
+    .array(itemLoteSchema)
     .min(1, "Seleccioná al menos un producto")
-    .refine(
-      (items) => new Set(items.map((i) => i.productId)).size === items.length,
-      { message: "No se permiten productos duplicados en el lote" }
-    ),
+    .refine(combinacionesUnicas, {
+      message: "No se permiten productos duplicados en el lote",
+    }),
   reference: z.string().trim().max(200).optional(),
   performedBy: z.string().min(1, "El responsable es requerido").max(100),
 });

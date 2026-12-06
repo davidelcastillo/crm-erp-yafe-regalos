@@ -20,6 +20,9 @@ const mockExecuteRawUnsafe: jest.Mock = jest.fn(async () => undefined);
 const mockPedidoItemGroupBy: jest.Mock = jest.fn(async () => []);
 const mockTxBranchInventoryFindMany: jest.Mock = jest.fn(async () => []);
 const mockTxProductFindMany: jest.Mock = jest.fn(async () => []);
+const mockPrendaTalleFindMany: jest.Mock = jest.fn(async () => []);
+const mockPrendaTalleUpdateMany: jest.Mock = jest.fn(async () => ({ count: 1 }));
+const mockPrendaTalleFindUnique: jest.Mock = jest.fn(async () => null);
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -49,6 +52,12 @@ jest.mock("@/lib/prisma", () => ({
         },
         pedidoItem: {
           groupBy: (...args: unknown[]) => mockPedidoItemGroupBy(...args),
+        },
+        // Stock por combinación: sin talles, la prenda no tiene combinaciones.
+        prendaTalle: {
+          findMany: mockPrendaTalleFindMany,
+          updateMany: mockPrendaTalleUpdateMany,
+          findUnique: mockPrendaTalleFindUnique,
         },
         customer: {
           update: (...args: unknown[]) => mockCustomerUpdate(...args),

@@ -42,6 +42,12 @@ const mockTransaction = jest.fn(
       branchInventory: { upsert: (...args: unknown[]) => mockBranchInventoryUpsert(...args), findMany: (...args: unknown[]) => mockTxBranchInventoryFindMany(...args) },
       product: { findMany: (...args: unknown[]) => mockTxProductFindMany(...args) },
       pedidoItem: { groupBy: (...args: unknown[]) => mockPedidoItemGroupBy(...args) },
+      // Stock por combinación: sin talles, la prenda no tiene combinaciones.
+      prendaTalle: {
+        findMany: jest.fn(async () => []),
+        updateMany: jest.fn(async () => ({ count: 1 })),
+        findUnique: jest.fn(async () => null),
+      },
       $executeRawUnsafe: (...args: unknown[]) => mockExecuteRawUnsafe(...args),
       branchMovement: { create: (...args: unknown[]) => mockBranchMovementCreate(...args) },
       stockControl: {
