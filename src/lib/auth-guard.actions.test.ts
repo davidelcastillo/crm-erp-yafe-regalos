@@ -92,7 +92,7 @@ describe("ninguna acción interna atiende sin sesión admin", () => {
     requireAdmin.mockResolvedValue({ ok: false, error: "No autorizado" });
   });
 
-  test("las 105 acciones exportadas devuelven «No autorizado»", async () => {
+  test("las 112 acciones exportadas devuelven «No autorizado»", async () => {
     const problems: string[] = [];
     let visited = 0;
 
@@ -118,6 +118,6 @@ describe("ninguna acción interna atiende sin sesión admin", () => {
     }
 
     expect(problems).toEqual([]);
-    expect(visited).toBe(110);
+    expect(visited).toBe(112);
   });
 });

@@ -10,6 +10,10 @@ export const ICONO_NAV = {
   ventas: "M6 8h12l-1 12H7L6 8z M9 8V6a3 3 0 0 1 6 0v2",
   pedidos: "M9 3h6v3H9z M7 4.5H5V21h14V4.5h-2 M8 11h8 M8 15h5",
   inventario: "M3 12V4h8l10 10-8 8L3 12z M7.5 7.5h.01",
+  etiquetas: "M4 5v14 M7 5v14 M10 5v14 M14 5v14 M16 5v14 M20 5v14",
+  control: "M4 4h16v16H4z M8 12l3 3 5-6",
+  movimientos: "M7 4v16 M3 8l4-4 4 4 M17 20V4 M13 16l4 4 4-4",
+  auditoria: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4",
   reportes: "M4 20V10 M10 20V4 M16 20v-8 M22 20H2",
   sucursales: "M3 9l2-5h14l2 5z M4 9v11h16V9 M10 20v-5h4v5",
   /** Acción del submenú de Ventas (no es una ruta: abre el modal de caja). */
@@ -22,7 +26,12 @@ export const ICONO_DE_RUTA: Record<string, string> = {
   "/compras": ICONO_NAV.compras,
   "/ventas": ICONO_NAV.ventas,
   "/ventas/pedidos": ICONO_NAV.pedidos,
+  "/ventas/cierres": ICONO_NAV.caja,
   "/inventario": ICONO_NAV.inventario,
+  "/etiquetas": ICONO_NAV.etiquetas,
+  "/inventario/control": ICONO_NAV.control,
+  "/inventario/movimientos": ICONO_NAV.movimientos,
   "/reportes": ICONO_NAV.reportes,
   "/sucursales": ICONO_NAV.sucursales,
+  "/auditoria": ICONO_NAV.auditoria,
 };

@@ -141,7 +141,7 @@ La otra mitad de la frase —*preciso en los datos*— es igual de vinculante. E
 
 La referencia física es `polkalinas-html/` (los mockups de la tienda y del sistema). La tienda `/polkalinas` ya es la expresión normativa de ese mundo: píldoras, borde de cacao, franja «piano», crema y frutilla.
 
-**La cáscara del sistema es la del kit.** Las páginas internas adoptan `prendas.html`: barra cacao de 248 px en escritorio, header cacao pegajoso con `☰` en el celular, contenido sobre crema, la fila de filtros y la lista dentro de un panel blanco de 18 px, y las acciones de la página en tarjetas de dos rellenos —cacao para control y operación, frutilla para impresión y entrega—. `/inventario` es la referencia implementada; `/ventas` la está adoptando. El degradé de marca y el vidrio quedan como herencia de las páginas que todavía no migraron y no se agregan a las que ya usan la cáscara.
+**La cáscara del sistema es la del kit.** Las páginas internas adoptan `prendas.html`: barra cacao de 248 px desde `xl` y de 76 px con solo íconos entre `md` y `xl` (el modo compacto conserva el nombre accesible de cada destino), header cacao pegajoso con `☰` en el celular, contenido sobre crema, la fila de filtros y la lista dentro de un panel blanco de 18 px, y las acciones de la página en tarjetas de dos rellenos —cacao para control y operación, frutilla para impresión y entrega—. `/inventario` es la referencia implementada; `/ventas` la está adoptando. El degradé de marca y el vidrio quedan como herencia de las páginas que todavía no migraron y no se agregan a las que ya usan la cáscara.
 
 **Key Characteristics:**
 - Crema como superficie, cacao como tinta, frutilla como único acento de acción y precio.
@@ -204,7 +204,7 @@ Doce tonos de una misma familia terrosa, más cuatro pares de estado medidos uno
 
 ## Layout
 
-Mobile-first real: la pantalla se diseña a 360–430 px y crece después. Contenedor de tienda `max-width: 1240px` con 40 px de padding lateral en escritorio y 16–20 px en el celular; el sistema interno usa la grilla de la cáscara (`248px | minmax(0,1fr)` desde `md`) y adentro una sola columna con bandas de acción que se abre a dos columnas en `md`.
+Mobile-first real: la pantalla se diseña a 360–430 px y crece después. Contenedor de tienda `max-width: 1240px` con 40 px de padding lateral en escritorio y 16–20 px en el celular; el sistema interno usa la grilla de la cáscara (`76px | minmax(0,1fr)` desde `md`, `248px` desde `xl`) y adentro una sola columna con bandas de acción que se abre a dos columnas en `md`.
 
 La densidad es de mostrador: una acción primaria por pantalla, un bloque por decisión, sin scroll horizontal. La barra inferior de navegación lleva como máximo 5 destinos; el resto va al menú `☰`. Las bandas de acciones cierran en `2×2` — nunca `2+1` — y en el celular los destinos inactivos se esconden en el menú en vez de apilarse.
 
@@ -272,7 +272,7 @@ La franja «piano» —14 teclas blancas y 10 negras en divs, no una imagen— e
 - **Header de página:** degradé claro crema → rosa con texto cacao en las páginas sin migrar; crema plano con borde inferior en el mundo tienda.
 
 ### Shell (cáscara del sistema)
-- **Escritorio:** sidebar cacao de 248 px, fija a la izquierda; marca arriba, secciones, acciones de la página y el bloque de sesión abajo. El medio scrollea solo, así el pie no se recorta en pantallas bajas.
+- **Escritorio:** sidebar cacao fija a la izquierda; marca arriba, secciones, acciones de la página y el bloque de sesión abajo. Mide 248 px con texto desde `xl` y **76 px de solo íconos entre `md` y `xl`**: en ese modo los encabezados de grupo se ocultan y cada destino conserva su nombre accesible en `aria-label` y `title`. Las columnas de la tabla de `/inventario` se suman por ancho (código en `md`, precio y estado en `lg`, stock en `xl`, categoría en `2xl`) y nunca se aplastan. El medio scrollea solo, así el pie no se recorta en pantallas bajas.
 - **Celular:** header cacao pegajoso con `☰` a la izquierda, logo, título y resumen en una línea cada uno. Sin vidrio ni degradé.
 - **Ítem activo:** fondo rosa, texto cacao, peso 600 (8.04:1). El inactivo va en crema con hover blanco al 10 %.
 - **Submenú de sección:** las acciones propias de una sección (Stock, Imprimir, Inactivos en inventario; Caja en ventas) no son un bloque suelto debajo de la navegación ni un desplegable que hay que abrir: cuelgan de su sección y están siempre visibles, solo en escritorio. La fila de la sección es un destino real y no lleva chevron. Los hijos llevan un riel guía rosa (`border-l` en `rosa`, el mismo del ítem activo), texto crema al 80 % (6.57:1), 44 px de alto y ninguna marca de activo: no son destinos de navegación permanente, son acciones de la página.

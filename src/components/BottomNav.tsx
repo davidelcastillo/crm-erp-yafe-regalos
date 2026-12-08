@@ -29,6 +29,11 @@ const RUTAS_CON_NAV_LATERAL = [
   "/ventas",
   "/reportes",
   "/sucursales",
+  "/etiquetas",
+  "/inventario/movimientos",
+  "/inventario/control",
+  "/auditoria",
+  "/ventas/cierres",
 ];
 
 export default function BottomNav() {

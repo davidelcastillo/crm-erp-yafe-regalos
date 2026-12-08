@@ -93,6 +93,14 @@ del sistema)», «Action cards» y «Orden de una página interna»):
   , despues de los 000 por ejemplo actualmente se ve todo junto el numero y no tiene la coma de los
   miles». En es-AR el separador de miles es el punto y el decimal la coma: los montos se leen
   `$ 17.500` y `$ 1.234,56`, sin centavos cuando el valor es entero.
+- **S19** — «en inventario cuando se hacen pequeñas las pantallas pero sin llegar a ser la vista de
+  celulares se rompe la tabla y la columna de acciones se sobrepone a la de stock por sucursal, ademas
+  agreguemos que al hacerlas chicas el sidebar se comprima y muestre solo los iconos».
+- **S20** — «En Etiquetas parace que no esta implementada la logica aun o si? No me deja seleccionar la
+  sucursal y ademas las etiquetas no son las mismas que deberia generar el sistema ... las etiquedas
+  deberian ser algo asi para productos normales ... solo que el numero no deberia ser color rojo sino
+  color marron ... mientras que para ropa eran ... las medianas, las grandes son iguales solo que mas
+  grandes».
 
 | ID | Página | S# | Estado |
 | --- | --- | --- | --- |
@@ -104,6 +112,8 @@ del sistema)», «Action cards» y «Orden de una página interna»):
 | T17 | /ventas/cierres (nueva): cierres anteriores por sucursal, detalle y nuevo cierre | S15 | pendiente |
 | T18 | /auditoria (nueva): filtros y buscadores | S16 | pendiente |
 | T19 | Formato de miles en todos los montos y contadores (`src/lib/format.ts`) | S18 | hecho (L8) |
+| T20 | Tabla de `/inventario` con columnas por ancho y sidebar compacto a íconos entre `md` y `xl` | S19 | hecho (L9) |
+| T21 | `/etiquetas`: selector de sucursal funcional y vista previa con la etiqueta real | S20 | en curso |
 
 Decisiones del dueño (L8): `/auditoria` **unifica lo que ya está registrado** (movimientos de stock,
 movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla ni migración nueva.
@@ -161,6 +171,18 @@ movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla n
   página exista. Las filas conservan 44 px de alto (el v2 dibuja 36). Evidencia: `tsc` 0 · `eslint` 0 ·
   `src/components/BottomNav src/app/compras src/app/ventas src/app/inventario` **24/24 suites, 319
   tests** · build OK.
+- **L9** — Correcciones de polish del dueño sobre lo entregado (2026-12-08), con capturas. **T20**: la
+  tabla de `/inventario` se rompía entre la vista de celular y la de escritorio (el encabezado de
+  acciones se escribía encima de «Stock por sucursal» y Código/Producto colapsaban); ahora los anchos
+  son fijos por columna y las secundarias entran por ancho —código en `md`, precio y estado en `lg`,
+  stock en `xl`, categoría en `2xl`—, con la celda de acciones reservada. El sidebar se comprime a
+  **76 px de solo íconos entre `md` y `xl`** y vuelve a 248 px desde `xl`, conservando el nombre
+  accesible de cada destino. Evidencia: `npm run test:local-db -- src/app/inventario src/components`
+  **33 suites, 330 tests**. **T21**: `/etiquetas` no dejaba elegir sucursal y el paso 3 dibujaba un
+  cartel de relleno en vez de la etiqueta. La lógica de impresión **sí existía** y es la que produce
+  las etiquetas del sistema (`label-layout`, `label-prenda-layout`, `label-chica-layout`). Decisión del
+  dueño que revierte L12: **el importe de productos normales pasa de frutilla a cacao**
+  (`PRICE_TEXT_COLOR = #4A2C2A`); la etiqueta de peluches conserva su frutilla porque no fue nombrada.
 - **L8** — Reanudación tras el cierre de la terminal (2026-12-08). Se creó la rama **`feat/impecable-v2`**
   sobre el árbol real, con el trabajo sin commitear como base. **T19** estaba cortado en RED: existía
   `src/lib/format.test.ts` (8 casos) y faltaba `src/lib/format.ts`; se implementó con `Intl` es-AR

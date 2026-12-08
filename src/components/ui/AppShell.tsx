@@ -42,6 +42,9 @@ const GRUPOS = [
     items: [
       { href: "/inventario", label: "Inventario", icon: ICONO_NAV.inventario },
       { href: "/compras", label: "Compras", icon: ICONO_NAV.compras },
+      { href: "/inventario/control", label: "Control de stock", icon: ICONO_NAV.control },
+      { href: "/inventario/movimientos", label: "Movimientos de stock", icon: ICONO_NAV.movimientos },
+      { href: "/etiquetas", label: "Etiquetas", icon: ICONO_NAV.etiquetas },
     ],
   },
   {
@@ -49,13 +52,16 @@ const GRUPOS = [
     items: [
       { href: "/reportes", label: "Reportes", icon: ICONO_NAV.reportes },
       { href: "/sucursales", label: "Sucursales", icon: ICONO_NAV.sucursales },
+      { href: "/auditoria", label: "Auditoría", icon: ICONO_NAV.auditoria },
     ],
   },
 ];
 
-/** Ítem de navegación lateral (`min-height` 44 px, radio 12 px, 15 px medium). */
+/** Ítem de navegación lateral (`min-height` 44 px, radio 12 px, 15 px medium).
+ *  Abajo de `xl` la fila va centrada y sin relleno lateral: el sidebar es una
+ *  columna de íconos de 76 px y una fila con `px-3.5` dejaría el ícono corrido. */
 export const CLASE_NAV =
-  "flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-[15px] font-medium transition-colors touch-manipulation";
+  "flex min-h-[44px] items-center justify-center gap-3 rounded-xl px-0 text-[15px] font-medium transition-colors touch-manipulation xl:justify-start xl:px-3.5";
 /** El color va por estado, no heredado del ítem base: con las dos clases juntas
  *  ganaba la del texto crema y la página activa quedaba en blanco sobre rosa.
  *  Cacao sobre rosa da 8,05:1, el mismo par invertido del kit. */
@@ -96,9 +102,10 @@ export interface ShellAction {
 }
 
 /** Fila del submenú de sección: sobre cacao, texto crema al 80 % (≈ 6,57:1,
- *  pasa AA) y guía a la izquierda. */
+ *  pasa AA) y guía a la izquierda. Abajo de `xl` queda solo el ícono, centrado
+ *  en la columna angosta. */
 const CLASE_ACCION_SECCION =
-  "flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 text-sm text-light-surface/80 transition-colors hover:bg-surface/10 touch-manipulation";
+  "flex min-h-[44px] items-center justify-center gap-2.5 rounded-lg px-0 text-sm text-light-surface/80 transition-colors hover:bg-surface/10 touch-manipulation xl:justify-start xl:px-2";
 
 export interface AppShellProps {
   /** Título de la página: `h1` del celular, encabezado del menú ☰. */
@@ -143,12 +150,15 @@ export const AppShell = ({
   };
 
   return (
-    <div className="min-h-screen bg-background pb-20 md:grid md:grid-cols-[248px_minmax(0,1fr)] md:items-start md:pb-0">
+    <div className="min-h-screen bg-background pb-20 md:grid md:grid-cols-[76px_minmax(0,1fr)] md:items-start md:pb-0 xl:grid-cols-[248px_minmax(0,1fr)]">
       {/* Escritorio: la barra cacao del kit, fija a la izquierda. La marca y el
           bloque de sesión quedan fijos; lo del medio (secciones y acciones) es lo
-          único que scrollea, así el pie no se recorta en pantallas bajas. */}
-      <aside className="sticky top-0 hidden h-screen flex-col gap-4 overflow-hidden bg-ink px-3.5 py-[22px] text-light-surface md:flex">
-        <div className="flex shrink-0 items-center gap-2.5 px-1.5">
+          único que scrollea, así el pie no se recorta en pantallas bajas.
+
+          Entre `md` y `xl` la barra se comprime a 76 px y muestra solo íconos: el
+          texto de un destino largo no entra y aplastarlo rompía la fila. */}
+      <aside className="sticky top-0 hidden h-screen flex-col gap-4 overflow-hidden bg-ink px-2 py-[22px] text-light-surface md:flex xl:px-3.5">
+        <div className="flex shrink-0 items-center justify-center gap-2.5 px-1.5 xl:justify-start">
           <Image
             src="/polkalina-alt.webp"
             alt=""
@@ -157,7 +167,7 @@ export const AppShell = ({
             unoptimized
             className="h-[34px] w-[34px] shrink-0 rounded-full object-contain"
           />
-          <div className="min-w-0">
+          <div className="hidden min-w-0 xl:block">
             <b className="block truncate font-display text-[22px] font-normal italic leading-none">
               Polkalina&apos;s
             </b>
@@ -171,8 +181,9 @@ export const AppShell = ({
           <nav className="flex flex-col gap-1" aria-label="Secciones">
             {GRUPOS.map((grupo) => (
               <div key={grupo.titulo} className="flex flex-col gap-1">
-                {/* Encabezado de grupo del v2: 11 px, versalitas, rosa de marca. */}
-                <p className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[.14em] text-brand-rosa">
+                {/* Encabezado de grupo del v2: 11 px, versalitas, rosa de marca.
+                    En la barra comprimida no hay lugar: se oculta, no se trunca. */}
+                <p className="hidden px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[.14em] text-brand-rosa xl:block">
                   {grupo.titulo}
                 </p>
             {grupo.items.map((seccion) => {
@@ -181,16 +192,20 @@ export const AppShell = ({
               const claseLink = `${CLASE_NAV} ${activa ? CLASE_NAV_ACTIVA : CLASE_NAV_INACTIVA}`;
 
               // Sin acciones propias la sección se pinta como siempre.
+              // El nombre va en `aria-label` y `title`: en la barra comprimida el
+              // texto no se pinta y el destino tiene que seguir teniendo nombre.
               if (!acciones?.length) {
                 return (
                   <Link
                     key={seccion.href}
                     href={seccion.href}
                     aria-current={activa ? "page" : undefined}
+                    aria-label={seccion.label}
+                    title={seccion.label}
                     className={claseLink}
                   >
                     <Icono d={seccion.icon} className="shrink-0" />
-                    {seccion.label}
+                    <span className="hidden xl:inline">{seccion.label}</span>
                   </Link>
                 );
               }
@@ -202,31 +217,39 @@ export const AppShell = ({
                   <Link
                     href={seccion.href}
                     aria-current={activa ? "page" : undefined}
+                    aria-label={seccion.label}
+                    title={seccion.label}
                     className={claseLink}
                   >
                     <Icono d={seccion.icon} className="shrink-0" />
-                    {seccion.label}
+                    <span className="hidden xl:inline">{seccion.label}</span>
                   </Link>
-                  <div className="ml-[26px] flex flex-col gap-0.5 border-l border-brand-rosa pb-1.5 pl-3">
+                  {/* El riel guía solo existe con texto: en la barra comprimida
+                      las acciones cuelgan como íconos debajo de su sección. */}
+                  <div className="flex flex-col gap-0.5 pb-1.5 xl:ml-[26px] xl:border-l xl:border-brand-rosa xl:pl-3">
                     {acciones.map((accion) =>
                       accion.href ? (
                         <Link
                           key={accion.label}
                           href={accion.href}
+                          aria-label={accion.label}
+                          title={accion.label}
                           className={CLASE_ACCION_SECCION}
                         >
-                          {accion.icon && <Icono d={accion.icon} className="h-[18px] w-[18px] shrink-0" />}
-                          {accion.label}
+                          <Icono d={accion.icon ?? seccion.icon} className="h-[18px] w-[18px] shrink-0" />
+                          <span className="hidden xl:inline">{accion.label}</span>
                         </Link>
                       ) : (
                         <button
                           key={accion.label}
                           type="button"
                           onClick={accion.onClick}
+                          aria-label={accion.label}
+                          title={accion.label}
                           className={`${CLASE_ACCION_SECCION} w-full text-left`}
                         >
-                          {accion.icon && <Icono d={accion.icon} className="h-[18px] w-[18px] shrink-0" />}
-                          {accion.label}
+                          <Icono d={accion.icon ?? seccion.icon} className="h-[18px] w-[18px] shrink-0" />
+                          <span className="hidden xl:inline">{accion.label}</span>
                         </button>
                       )
                     )}
@@ -241,17 +264,19 @@ export const AppShell = ({
 
         {/* Bloque de sesión: la app no expone nombre ni rol en el cliente, así
             que va solo la acción real, sin inventar un avatar. */}
-        <div className="shrink-0 rounded-[14px] bg-surface/10 p-3">
+        <div className="shrink-0 rounded-[14px] bg-surface/10 p-2 xl:p-3">
           <button
             type="button"
             onClick={handleLogout}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-surface/40 px-4 text-sm font-semibold text-light-surface transition-colors hover:bg-surface/10 touch-manipulation"
+            aria-label="Cerrar sesión"
+            title="Cerrar sesión"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-surface/40 px-2 text-sm font-semibold text-light-surface transition-colors hover:bg-surface/10 touch-manipulation xl:px-4"
           >
             <Icono
               d="M10 4H4v16h6 M15 8l4 4-4 4 M19 12H9"
               className="shrink-0"
             />
-            Cerrar sesión
+            <span className="hidden xl:inline">Cerrar sesión</span>
           </button>
         </div>
       </aside>
