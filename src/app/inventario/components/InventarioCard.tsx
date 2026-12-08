@@ -39,11 +39,25 @@ const MAX_SUCURSALES_VISIBLES = 3;
  * Columnas de la tabla de escritorio. La cabecera de `InventarioList` y cada
  * fila la comparten: si se cambia acá, las dos se mueven juntas.
  *
- * En `md` son ocho columnas, con «Stock por sucursal» antes de las acciones; el
- * mismo template sirve en `lg`, donde la columna de sucursales se lleva más lugar.
- */
+ * Cada columna tiene su ancho real y las secundarias se esconden por ancho en vez
+ * de aplastarse (S19): con ocho columnas fijas a ~940 px el contenido se pisaba y
+ * «Stock por sucursal» terminaba encima de las acciones. El template y las celdas
+ * ocultas (`hidden` en la cabecera y en la fila) van de la mano: las dos listas se
+ * ordenan igual y una celda oculta saca su columna del template.
+ *
+ * - `md` (768): miniatura, producto, código y acciones.
+ * - `lg` (1024): + precio y estado.
+ * - `xl` (1280): + stock por sucursal (el sidebar vuelve a 248 px acá).
+ * - `2xl` (1536): + categoría.
+ *
+ * La última columna (3.25rem) es de las acciones: ancho reservado para el «⋯» de
+ * 44 px, así el popover y la cabecera nunca se superponen. */
 export const GRILLA_INVENTARIO =
-  "md:grid md:items-center md:gap-3 md:grid-cols-[2.75rem_minmax(0,1fr)_6.5rem_6.5rem_6rem_8rem_minmax(0,0.8fr)_2.75rem]";
+  "md:grid md:items-center md:gap-3 " +
+  "md:grid-cols-[2.75rem_minmax(0,1fr)_7rem_3.25rem] " +
+  "lg:grid-cols-[2.75rem_minmax(0,1fr)_7rem_6.5rem_7.5rem_3.25rem] " +
+  "xl:grid-cols-[2.75rem_minmax(0,1fr)_7rem_6.5rem_7.5rem_minmax(8rem,0.9fr)_3.25rem] " +
+  "2xl:grid-cols-[2.75rem_minmax(0,1fr)_7rem_8rem_6.5rem_7.5rem_minmax(8rem,0.9fr)_3.25rem]";
 
 /** Estado del stock en píldora pastel: el texto siempre acompaña al color. */
 function getStockStatus(stock: number): { tone: string; label: string } {
@@ -394,7 +408,8 @@ export function InventarioCard({ product, dataProductId, isHighlighted, onViewMo
              </p>
            )}
            {(categorias.length > 0 || variantes.length > 0) && (
-             <div className="mt-2 flex flex-wrap items-center gap-1.5 md:mt-0 md:block md:truncate">
+             // Columna secundaria: recién desde `2xl` hay lugar para ella.
+             <div className="mt-2 flex flex-wrap items-center gap-1.5 md:mt-0 md:hidden 2xl:block 2xl:truncate">
                {categorias.length > 0 && (
                  <ul aria-label="Categorías" className="flex flex-wrap gap-1.5 md:inline">
                    {categorias.map((fila) => (
@@ -422,16 +437,17 @@ export function InventarioCard({ product, dataProductId, isHighlighted, onViewMo
              </div>
            )}
            {(categorias.length === 0 && variantes.length === 0) && (
-             <span aria-hidden="true" className="hidden md:block" />
+             <span aria-hidden="true" className="hidden 2xl:block" />
            )}
          </div>
          {/* Precio y estado: en celular comparten una fila, en escritorio son
-             dos columnas de la tabla (precio a la derecha, números tabulares). */}
+             dos columnas de la tabla (precio a la derecha, números tabulares).
+             Las dos entran recién desde `lg`. */}
          <div className="flex w-full items-center justify-between gap-2 md:contents">
-           <span className="text-base font-semibold text-ink tabular-nums md:text-right">
+           <span className="text-base font-semibold text-ink tabular-nums md:hidden lg:block md:text-right">
              {formatPrice(product.price)}
            </span>
-           <span className="flex items-center gap-2">
+           <span className="flex items-center gap-2 md:hidden lg:flex">
              <span
                className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${status.tone}`}
              >
@@ -444,7 +460,7 @@ export function InventarioCard({ product, dataProductId, isHighlighted, onViewMo
        {/* Etiquetas de sucursal: en mobile envuelven y el nombre se recorta.
            En escritorio son la columna «Stock por sucursal». */}
        {stockBranches.length > 0 ? (
-         <ul className="mt-3 flex flex-wrap gap-1.5 md:mt-0 md:flex-nowrap md:overflow-hidden" aria-label="Sucursales con stock">
+         <ul className="mt-3 flex flex-wrap gap-1.5 md:mt-0 md:hidden xl:flex xl:flex-nowrap xl:overflow-hidden" aria-label="Sucursales con stock">
            {visibleBranches.map((row) => (
              <li
                key={row.branch.id}
@@ -464,7 +480,7 @@ export function InventarioCard({ product, dataProductId, isHighlighted, onViewMo
            )}
          </ul>
        ) : (
-         <span aria-hidden="true" className="hidden md:block" />
+         <span aria-hidden="true" className="hidden xl:block" />
        )}
 
        {/* Los botones se envuelven: en un celular chico no entran los tres en una fila.

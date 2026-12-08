@@ -62,18 +62,21 @@ export function InventarioList({ products, onViewMovements, searchActive = false
   // fila de filtros y la lista (tabla o tarjetas).
   return (
     <div>
-      {/* Cabecera de la tabla: chica y suave, no grita. Solo escritorio. */}
+      {/* Cabecera de la tabla: chica y suave, no grita. Solo escritorio, y con la
+          misma agenda de columnas que la fila (S19): las que se esconden por ancho
+          sacan su celda de acá y del template, en el mismo orden. La última celda
+          es la columna de acciones: queda vacía, con su ancho reservado. */}
       <div
         className={`hidden border-b border-hairline py-3 text-xs font-semibold text-ink-muted ${GRILLA_INVENTARIO}`}
       >
         <span aria-hidden="true" />
         <span>Prenda</span>
         <span>Código</span>
-        <span>Categoría</span>
-        <span className="text-right">Precio</span>
-        <span>Estado</span>
-        <span className="hidden md:inline">Stock por sucursal</span>
-        <span className="text-right">Acciones</span>
+        <span className="hidden 2xl:block">Categoría</span>
+        <span className="hidden text-right lg:block">Precio</span>
+        <span className="hidden lg:block">Estado</span>
+        <span className="hidden xl:block">Stock por sucursal</span>
+        <span aria-hidden="true" />
       </div>
 
       <div className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-hairline">

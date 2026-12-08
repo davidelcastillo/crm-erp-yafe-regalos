@@ -578,14 +578,17 @@ describe("InventarioPage — «Inactivos» sigue en el menú ☰ (S3)", () => {
   });
 
   // Prueba visual del usuario (S18, U3): «Sacar control de stock del menu de
-  // hamburguesa, ya esta en los botones principales». Queda un solo acceso.
-  it("«Control de stock» ya no está en el menú ☰ porque vive en la banda", async () => {
+  // hamburguesa, ya esta en los botones principales». Desde T16 la página existe,
+  // así que el destino volvió al menú de la cáscara (L6); la banda sigue igual.
+  it("«Control de stock» es un destino del menú ☰ y el tercer paso de «Stock»", async () => {
     await renderPage();
 
     fireEvent.click(screen.getByLabelText("Abrir menú"));
     const menu = screen.getByLabelText("Menú de Inventario");
 
-    expect(within(menu).queryByText(/control de stock/i)).toBeNull();
+    expect(
+      within(menu).getByRole("link", { name: "Control de stock" })
+    ).toHaveAttribute("href", "/inventario/control");
 
     // No se perdió: sigue siendo el tercer paso del acceso «Stock».
     fireEvent.click(screen.getByLabelText("Cerrar menú"));
@@ -865,5 +868,43 @@ describe("InventarioPage — la cáscara está en carga (S3)", () => {
     );
     // El submenú de la sección también está desde el primer frame.
     expect(screen.getByRole("button", { name: "Stock" })).toBeInTheDocument();
+  });
+});
+
+describe("InventarioPage — sidebar comprimido a íconos (S19)", () => {
+  it("comprime la barra por debajo de xl y deja el nombre de cada destino accesible", () => {
+    render(<InventarioPage />);
+
+    const activo = screen.getByRole("link", { name: "Inventario" });
+    const sidebar = activo.closest("aside") as HTMLElement;
+    expect(sidebar).not.toBeNull();
+
+    // 76 px de íconos entre md y xl; los 248 px con texto vuelven en xl.
+    const contenedor = sidebar.parentElement as HTMLElement;
+    expect(contenedor.className).toContain("md:grid-cols-[76px_minmax(0,1fr)]");
+    expect(contenedor.className).toContain("xl:grid-cols-[248px_minmax(0,1fr)]");
+
+    // Cada destino conserva su nombre en `aria-label` y `title`: en modo íconos
+    // el texto no se pinta y el acceso no puede quedar mudo.
+    const destinos = within(sidebar).getAllByRole("link");
+    expect(destinos.length).toBeGreaterThan(0);
+    for (const destino of destinos) {
+      const nombre = destino.getAttribute("aria-label");
+      expect(nombre).toBeTruthy();
+      expect(destino).toHaveAttribute("title", nombre as string);
+    }
+
+    // El ítem activo sigue marcado con el fondo rosa, también comprimido.
+    expect(activo.className).toContain("bg-brand-rosa");
+    // Y su texto visible aparece recién en xl, no truncado.
+    expect(activo.querySelector("span")?.className).toContain("xl:inline");
+
+    // Los encabezados de grupo se ocultan en modo comprimido: son cuatro y
+    // ninguno se pinta antes de xl.
+    const grupos = sidebar.querySelectorAll("nav p");
+    expect(grupos).toHaveLength(4);
+    grupos.forEach((grupo) => {
+      expect((grupo as HTMLElement).className).toContain("xl:block");
+    });
   });
 });
