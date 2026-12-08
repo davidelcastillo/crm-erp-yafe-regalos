@@ -3,7 +3,7 @@
 import { requireAdmin } from "@/lib/auth-guard";
 
 import { prisma } from "@/lib/prisma";
-import { parseObject } from "@/lib/parse-prisma";
+import { parseArray, parseObject } from "@/lib/parse-prisma";
 import { sortProducts } from "@/lib/product-order";
 import type {
   StockControlDecision,
@@ -423,6 +423,57 @@ export async function closeStockControl(data: unknown) {
     }
     console.error("Error closing stock control:", error);
     return { success: false as const, error: "Error al cerrar el control de stock" };
+  }
+}
+
+/**
+ * Controles cerrados, del más nuevo al más viejo (S14). Sin `branchId` el
+ * historial es de todo el negocio. El esquema vive acá porque
+ * `lib/validations/stockControl` todavía no tiene el historial.
+ */
+const getClosedStockControlsSchema = z.object({
+  branchId: z.number().int().positive("Sucursal inválida").optional(),
+});
+
+/**
+ * Historial de controles cerrados, para listar «los controles anteriores»
+ * (S14): todo el negocio, o una sucursal si se pide.
+ */
+export async function getClosedStockControls(data: unknown) {
+  try {
+    const auth = await requireAdmin();
+    if (!auth.ok) return { success: false as const, error: auth.error };
+
+    const { branchId } = getClosedStockControlsSchema.parse(data);
+
+    const closed = await prisma.stockControl.findMany({
+      where: { status: "CLOSED", ...(branchId ? { branchId } : {}) },
+      orderBy: { closedAt: "desc" },
+      select: {
+        id: true,
+        branchId: true,
+        closedAt: true,
+        closedBy: true,
+        branch: { select: { name: true } },
+      },
+    });
+
+    return {
+      success: true as const,
+      data: parseArray(
+        closed.map((control) => ({
+          id: control.id,
+          branchId: control.branchId,
+          branchName: control.branch.name,
+          closedAt: control.closedAt,
+          closedBy: control.closedBy,
+        }))
+      ),
+    };
+  } catch (error) {
+    if (error instanceof z.ZodError) return zodFailure(error);
+    console.error("Error fetching closed stock controls:", error);
+    return { success: false as const, error: "Error al obtener los controles anteriores" };
   }
 }
 
