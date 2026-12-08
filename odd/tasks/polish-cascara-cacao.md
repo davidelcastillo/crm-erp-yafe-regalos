@@ -113,7 +113,7 @@ del sistema)», «Action cards» y «Orden de una página interna»):
 | T18 | /auditoria (nueva): filtros y buscadores | S16 | pendiente |
 | T19 | Formato de miles en todos los montos y contadores (`src/lib/format.ts`) | S18 | hecho (L8) |
 | T20 | Tabla de `/inventario` con columnas por ancho y sidebar compacto a íconos entre `md` y `xl` | S19 | hecho (L9) |
-| T21 | `/etiquetas`: selector de sucursal funcional y vista previa con la etiqueta real | S20 | en curso |
+| T21 | `/etiquetas`: selector de sucursal funcional y vista previa con la etiqueta real | S20 | hecho (L10) |
 
 Decisiones del dueño (L8): `/auditoria` **unifica lo que ya está registrado** (movimientos de stock,
 movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla ni migración nueva.
@@ -171,6 +171,19 @@ movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla n
   página exista. Las filas conservan 44 px de alto (el v2 dibuja 36). Evidencia: `tsc` 0 · `eslint` 0 ·
   `src/components/BottomNav src/app/compras src/app/ventas src/app/inventario` **24/24 suites, 319
   tests** · build OK.
+- **L10** — Cierre de la ronda (2026-12-08) en la rama **`feat/impecable-v2`**. **T21**: el selector de
+  sucursal ya no acepta «Todas» (la hoja sale de una sucursal concreta), una sucursal sin stock tiene
+  su propio mensaje y el paso 3 dibuja la etiqueta real desde `label-layout`, `label-prenda-layout` y
+  `label-chica-layout`; ropa grande (50×80) y mediana (35×58) se ofrecen y se dibujan a distinto
+  tamaño. Quedó además el historial real de control de stock (`getClosedStockControls`), la página de
+  cierres de caja y los arreglos de `react-hooks/set-state-in-effect` en el selector de etiquetas y en
+  `BranchManager` (derivados en el render, sin `eslint-disable`). Evidencia: `npx tsc --noEmit` 0 ·
+  `npm run lint` 0 errores (32 warnings preexistentes) · `npm run test:local-db` **148 suites, 1691
+  tests**. Commits: `ec483bb` etiquetas · `f1630f8` movimientos · `027ddbc` control e historial ·
+  `59a70c4` tabla por ancho · `e3bf8e3` sucursales · `8844df3` cierres de caja · `7a43114` auditoría ·
+  `9211ad2` navegación y sidebar compacto. **Sin push, sin PR y sin merge.** Quedan como deuda
+  `/sucursales/[id]` (sigue con `BrandBand` y vidrio), el test directo de `getCashCloses` y confirmar
+  en el navegador del dueño que el desplegable de sucursal abre (en jsdom abre y carga).
 - **L9** — Correcciones de polish del dueño sobre lo entregado (2026-12-08), con capturas. **T20**: la
   tabla de `/inventario` se rompía entre la vista de celular y la de escritorio (el encabezado de
   acciones se escribía encima de «Stock por sucursal» y Código/Producto colapsaban); ahora los anchos
