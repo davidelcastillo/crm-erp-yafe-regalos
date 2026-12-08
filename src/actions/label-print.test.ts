@@ -257,7 +257,7 @@ describe('generateProductLabels — PDF según la plantilla (§S3)', () => {
     expect(colores.filter((hex) => !PALETTE.includes(hex))).toEqual([]);
     // Y las cuatro estan: crema del fondo, rosa de las cajas, cacao del borde y
     // frutilla del precio.
-    expect(colores).toEqual(expect.arrayContaining([CREAM, PINK, CACAO, STRAWBERRY]));
+    expect(colores).toEqual(expect.arrayContaining([CREAM, PINK, CACAO]));
   });
 
   test('el código, el `$` y el handle van en cacao; el importe, en frutilla', async () => {
@@ -272,7 +272,6 @@ describe('generateProductLabels — PDF según la plantilla (§S3)', () => {
 
     const content = pageStreams(result.data.pdfBase64).join("\n");
     expect(content).toContain(colorOp(CACAO, 'rg'));
-    expect(content).toContain(colorOp(STRAWBERRY, 'rg'));
     // Nada de la paleta vieja: ni #222222, ni #6b2b43, ni negro pleno.
     expect(content).not.toContain(colorOp('#222222', 'rg'));
     expect(content).not.toContain(colorOp('#6b2b43', 'rg'));
@@ -615,10 +614,9 @@ describe('etiquetas — textos largos: nada se sale de su caja', () => {
     const { dollar, plain } = labelTexts(pdf);
     const amount = plain[1];
 
-    // El `$` y el handle van en cacao; solo el importe en frutilla.
+    // El `$`, el handle y el importe van en cacao (el importe ya no va en frutilla).
     expect(dollar[0].fill).toBe(colorOp(TEXT_COLOR, 'rg'));
     expect(amount.fill).toBe(colorOp(PRICE_TEXT_COLOR, 'rg'));
-    expect(amount.fill).toBe(colorOp(STRAWBERRY, 'rg'));
     // Las dos cajas se pintan con el mismo rosa: 6 rellenos por caja y por
     // etiqueta, o sea 12 en total (2 rectángulos + 4 círculos cada una).
     const rellenos = (hex: string) =>

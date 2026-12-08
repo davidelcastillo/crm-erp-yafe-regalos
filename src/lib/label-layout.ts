@@ -66,8 +66,8 @@ export const BOX_BORDER_WIDTH_MM = 0.25;
 export const TEXT_COLOR = PDF_BRAND_COLOR.cacao;
 /** Código del producto: en negrita y en cacao, para que se lea de lejos (L12). */
 export const CODE_TEXT_COLOR = PDF_BRAND_COLOR.cacao;
-/** Importe: frutilla, el cuarto color de la marca (L12). */
-export const PRICE_TEXT_COLOR = PDF_BRAND_COLOR.strawberry;
+/** Importe: cacao. El dueño pidió sacarle el frutilla (L9): el número se lee en marrón. */
+export const PRICE_TEXT_COLOR = PDF_BRAND_COLOR.cacao;
 
 // --- Caja del código (81 % del ancho, centrada) ---------------------------
 export const BOX_WIDTH_MM = 26.7;
