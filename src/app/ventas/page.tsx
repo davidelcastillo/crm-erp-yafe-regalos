@@ -1,3 +1,4 @@
+import Link from "next/link";
 // src/app/ventas/page.tsx
 'use client';
 
@@ -166,7 +167,7 @@ export default function VentasPage() {
     sectionActions: {
       "/ventas": [
         { label: "Movimientos de caja", onClick: () => setCashStep("movimientos") },
-        { label: "Cierres de caja", onClick: () => setCashStep("cierre") },
+        { label: "Cierres de caja", href: "/ventas/cierres" },
       ],
     },
     menuItems: (
@@ -178,9 +179,9 @@ export default function VentasPage() {
         >
           Movimientos de caja
         </button>
-        <button type="button" onClick={() => setCashStep("cierre")} className={CLASE_MENU}>
+        <Link href="/ventas/cierres" className={CLASE_MENU}>
           Cierres de caja
-        </button>
+        </Link>
       </>
     ),
   };

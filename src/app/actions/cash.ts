@@ -122,6 +122,60 @@ export async function getCashMovements(filters?: unknown) {
 }
 
 /**
+ * Cierres anteriores (S15): los cortes ya firmados, el más nuevo primero, con la
+ * sucursal de cada uno. Es una lectura de lo guardado, no un recálculo: el corte
+ * quedó con su número al cerrarse.
+ *
+ * Reusa los filtros del libro de plata para la sucursal y el rango de fechas; acá
+ * el rango se aplica a `closedAt`, que es el instante del corte.
+ */
+export async function getCashCloses(filters?: unknown) {
+  try {
+    const auth = await requireAdmin();
+    if (!auth.ok) return { success: false as const, error: auth.error };
+
+    const validado = filters ? getCashMovementsSchema.parse(filters) : {};
+
+    const where: Prisma.CashCloseWhereInput = {};
+    if (validado.branchId) where.branchId = validado.branchId;
+    if (validado.startDate || validado.endDate) {
+      where.closedAt = {
+        ...(validado.startDate ? { gte: inicioDelDia(validado.startDate) } : {}),
+        ...(validado.endDate ? { lte: finDelDia(validado.endDate) } : {}),
+      };
+    }
+
+    const cierres = await prisma.cashClose.findMany({
+      where,
+      orderBy: [{ closedAt: "desc" }, { id: "desc" }],
+      take: validado.take ?? 50,
+      select: {
+        id: true,
+        branchId: true,
+        closedAt: true,
+        closedBy: true,
+        cashTotal: true,
+        transferTotal: true,
+        mixedTotal: true,
+        total: true,
+        branch: { select: { id: true, name: true } },
+      },
+    });
+
+    return { success: true, data: parseArray(cierres) };
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return {
+        success: false,
+        error: error.issues.map((e) => e.message).join(", "),
+      };
+    }
+    console.error("Error obteniendo los cierres de caja:", error);
+    return { success: false, error: "Error al obtener los cierres de caja" };
+  }
+}
+
+/**
  * Totales de la **caja abierta** de una sucursal: las ventas **y los
  * movimientos de caja** posteriores a su último cierre, separados por método de
  * pago. `MIXTO` va en su propia línea porque la venta no guarda cuánto fue

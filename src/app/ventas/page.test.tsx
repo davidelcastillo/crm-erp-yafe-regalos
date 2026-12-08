@@ -61,7 +61,7 @@ describe("Ventas: un solo acceso a la caja (S4)", () => {
     expect(screen.queryByRole("button", { name: /Cerrar caja/i })).not.toBeInTheDocument();
     // El submenú de Ventas en escritorio lista los dos pasos, sin íconos (S6).
     expect(screen.getByRole("button", { name: "Movimientos de caja" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cierres de caja" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cierres de caja" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^Caja/ }));
 
@@ -133,7 +133,7 @@ describe("Ventas: esqueleto del encabezado (S2)", () => {
       "page"
     );
     expect(screen.getByRole("button", { name: "Movimientos de caja" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cierres de caja" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cierres de caja" })).toBeInTheDocument();
     // La forma del encabezado: píldora, banda de acciones y buscador, con las
     // medidas de la página real. Sin esto, la hoja salta al terminar la carga.
     const esqueleto = (altura: string) =>
