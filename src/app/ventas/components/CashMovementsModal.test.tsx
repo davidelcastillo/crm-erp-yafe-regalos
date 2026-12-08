@@ -217,7 +217,7 @@ describe("CashMovementsModal — variantes del sistema de botones", () => {
 
 // Layout: en celular el modal queda apilado en una columna; recién desde `md` el
 // panel crece y el registro y el libro de la sucursal van en dos columnas
-// (`STYLE.md`, «Modales en escritorio»).
+// (`DESIGN.md`, «Modales en escritorio»).
 describe("CashMovementsModal — layout de escritorio", () => {
   it("deja una sola columna en celular y abre dos columnas desde `md`", async () => {
     const { container } = renderModal();

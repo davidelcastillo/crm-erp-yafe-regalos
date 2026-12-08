@@ -2,58 +2,33 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-
-// Icon components (simple SVG icons)
-const DashboardIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-  </svg>
-);
-
-const PurchaseIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 014 0z" />
-  </svg>
-);
-
-const SaleIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-  </svg>
-);
-
-/** Comprobante con líneas: el mismo ícono de «Pedidos» del ActionCard de /ventas. */
-const PedidoIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth={2}
-      d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z M9 8h6 M9 12h6"
-    />
-  </svg>
-);
-
-const InventoryIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-2a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-  </svg>
-);
-
-
-
+import { Icono } from "@/components/ui/AppShell";
+import { ICONO_DE_RUTA } from "@/components/ui/navIcons";
 
 // Cinco destinos: «Reportes» y «Sucursales» se entran desde el dashboard
 // (pedido del dueño), así la barra queda liviana en el celular.
-// desde el botón del dashboard (pedido del dueño).
 // «Clientes» no está: se entra desde el botón del encabezado de /sucursales (S6).
+// El ícono sale del mismo mapa que la cáscara (`navIcons.ts`): el dibujo de un
+// destino no cambia de forma según el ancho, solo de tamaño (22 acá, 20 allá).
 const navItems = [
-   { href: "/dashboard", label: "Dashboard", icon: DashboardIcon },
-   { href: "/compras", label: "Compras", icon: PurchaseIcon },
-   { href: "/ventas", label: "Ventas", icon: SaleIcon },
-   { href: "/ventas/pedidos", label: "Pedidos", icon: PedidoIcon },
-   { href: "/inventario", label: "Inventario", icon: InventoryIcon },
+  { href: "/dashboard", label: "Dashboard", icon: ICONO_DE_RUTA["/dashboard"] },
+  { href: "/compras", label: "Compras", icon: ICONO_DE_RUTA["/compras"] },
+  { href: "/ventas", label: "Ventas", icon: ICONO_DE_RUTA["/ventas"] },
+  { href: "/ventas/pedidos", label: "Pedidos", icon: ICONO_DE_RUTA["/ventas/pedidos"] },
+  { href: "/inventario", label: "Inventario", icon: ICONO_DE_RUTA["/inventario"] },
+];
+
+/** Rutas que ya traen su propia navegación de escritorio (la barra cacao de la
+ *  cáscara). Coincidencia exacta a propósito: las rutas sin cáscara
+ *  (`/inventario/control`, `/inventario/inactivos`, `/ventas/pedidos`) siguen
+ *  usando esta barra en escritorio, porque el `☰` del encabezado es
+ *  `md:hidden`. */
+const RUTAS_CON_NAV_LATERAL = [
+  "/compras",
+  "/inventario",
+  "/ventas",
+  "/reportes",
+  "/sucursales",
 ];
 
 export default function BottomNav() {
@@ -68,12 +43,19 @@ export default function BottomNav() {
     return null;
   }
 
+  // En escritorio la barra inferior solo sobra donde ya hay navegación propia.
+  const ocultaEnEscritorio = RUTAS_CON_NAV_LATERAL.includes(pathname);
+
   return (
     <>
-      <nav className="glass-nav fixed bottom-0 left-0 right-0 border-t border-white/80 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] z-50">
+      <nav
+        className={`glass-nav fixed bottom-0 left-0 right-0 border-t border-white/80 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] z-50 ${
+          ocultaEnEscritorio ? "md:hidden" : ""
+        }`}
+      >
         <div className="flex justify-around items-center h-16 max-w-lg mx-auto">
-           {navItems.map((item) => {
-             // Ruta más específica primero: en /ventas/pedidos gana «Pedidos»
+          {navItems.map((item) => {
+            // Ruta más específica primero: en /ventas/pedidos gana «Pedidos»
             // y no se marcan los dos.
             const coincide = (ruta: string) =>
               pathname === ruta || pathname.startsWith(`${ruta}/`);
@@ -82,30 +64,29 @@ export default function BottomNav() {
               !navItems.some(
                 (otro) => otro.href.length > item.href.length && coincide(otro.href)
               );
-             const Icon = item.icon;
-             // El activo se marca con el circulo de marca detras del icono (texto oscuro sobre el degradé claro).
-             const linkClassName = `flex flex-col items-center justify-center flex-1 h-full transition-all duration-200 ease-in-out ${isActive ? "text-ink" : "text-ink-muted hover:text-ink-body"}`;
-             const spanClassName = `text-xs mt-1 font-medium ${isActive ? "text-ink" : "text-ink-muted"}`;
-             return (
-               <Link
-                 key={item.href}
-                 href={item.href}
-                 className={linkClassName}
-                 aria-current={isActive ? "page" : undefined}
-               >
-                 <span
-                   className={`flex h-8 w-8 items-center justify-center rounded-full ${
-                     isActive ? "brand-gradient" : ""
-                   }`}
-                 >
-                   <Icon active={isActive} />
-                 </span>
-                 <span className={spanClassName}>
-                   {item.label}
-                 </span>
-               </Link>
-             );
-           })}
+            // El activo se marca con el circulo de marca detras del icono (texto oscuro sobre el degradé claro).
+            const linkClassName = `flex flex-col items-center justify-center flex-1 h-full transition-all duration-200 ease-in-out ${isActive ? "text-ink" : "text-ink-muted hover:text-ink-body"}`;
+            const spanClassName = `text-xs mt-1 font-medium ${isActive ? "text-ink" : "text-ink-muted"}`;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={linkClassName}
+                aria-current={isActive ? "page" : undefined}
+              >
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                    isActive ? "brand-gradient" : ""
+                  }`}
+                >
+                  <Icono d={item.icon} className="h-[22px] w-[22px]" />
+                </span>
+                <span className={spanClassName}>
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
         </div>
       </nav>
     </>

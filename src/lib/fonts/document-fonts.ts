@@ -23,7 +23,7 @@ export const DOCUMENT_FONT_SIZE = {
 } as const;
 
 /**
- * Paleta de los PDF de documento, sacada de `STYLE.md`: violeta de marca (7,1:1
+ * Paleta de los PDF de documento, sacada de `DESIGN.md`: violeta de marca (7,1:1
  * con blanco) para títulos y encabezados de tabla, tinta y gris de metadatos con
  * su contraste medido, y una línea de fila que no compite con el contenido.
  */

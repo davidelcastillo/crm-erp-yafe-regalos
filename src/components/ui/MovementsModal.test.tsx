@@ -112,7 +112,7 @@ describe('MovementsModal con movimientos de sucursal', () => {
 });
 
 // Layout: la lista es cronológica y de una sola cosa, así que solo el panel se
-// acota desde `md` (`STYLE.md`, «Modales en escritorio»).
+// acota desde `md` (`DESIGN.md`, «Modales en escritorio»).
 describe('MovementsModal — layout de escritorio', () => {
   it('acota el panel y lo centra desde `md`, sin tocar la columna de celular', () => {
     const { container } = renderModal();

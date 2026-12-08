@@ -57,8 +57,8 @@ export function SaleCard({ sale, onExpand, expanded }: SaleCardProps) {
 
   return (
     <div
-      className={`rounded-2xl shadow-[rgba(0,0,0,0.02)_0px_0px_0px_1px,rgba(0,0,0,0.04)_0px_2px_6px,rgba(0,0,0,0.1)_0px_4px_8px] ${
-        deCajaAnterior ? "bg-surface-strong" : "glass"
+      className={`rounded-2xl border border-hairline ${
+        deCajaAnterior ? "bg-surface-strong" : "bg-surface"
       }`}
     >
       <div className="p-4 cursor-pointer" onClick={onExpand}>
@@ -100,7 +100,9 @@ export function SaleCard({ sale, onExpand, expanded }: SaleCardProps) {
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div
-            className="px-4 pb-4 border-t border-hairline-soft"
+            className="px-4 pb-4 border-t border-hairline-soft bg-background"
+            role="region"
+            aria-label="Detalle de la venta"
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
@@ -139,16 +141,62 @@ export function SalesList({ sales }: SalesListProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   return (
-    <div className="space-y-4">
-      {sales.map((sale, index) => (
-        <Reveal key={sale.id} index={index}>
-          <SaleCard
-            sale={sale}
-            expanded={expandedId === sale.id}
-            onExpand={() => setExpandedId(expandedId === sale.id ? null : sale.id)}
-          />
-        </Reveal>
+    <div className="space-y-5">
+      {/* Divisor del día, del sistema v2: «Jueves 4 de diciembre» y, a la derecha,
+          el recuento y el total reales de esas ventas. El orden de entrada se
+          respeta: la primera venta de la lista abre su día. */}
+      {agruparPorDia(sales).map((dia, posicion) => (
+        <section key={dia.clave} aria-labelledby={`dia-${posicion}`} className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-1">
+            <h2 id={`dia-${posicion}`} className="font-display text-xl italic text-ink">
+              {dia.titulo}
+            </h2>
+            <p className="text-sm text-ink-muted tabular-nums">
+              {dia.ventas.length} {dia.ventas.length === 1 ? 'venta' : 'ventas'} ·{' '}
+              <b className="font-semibold text-ink">$ {dia.total.toFixed(2)}</b>
+            </p>
+          </div>
+          <div className="space-y-4">
+            {dia.ventas.map((sale, index) => (
+              <Reveal key={sale.id} index={index}>
+                <SaleCard
+                  sale={sale}
+                  expanded={expandedId === sale.id}
+                  onExpand={() => setExpandedId(expandedId === sale.id ? null : sale.id)}
+                />
+              </Reveal>
+            ))}
+          </div>
+        </section>
       ))}
     </div>
   );
 }
+
+/** Un grupo por día local: el rótulo se arma con el mismo `es-AR` del resto de la
+ *  página y el total es la suma de lo que se ve, no una consulta aparte. */
+const agruparPorDia = (sales: Sale[]) => {
+  const dias: { clave: string; titulo: string; ventas: Sale[]; total: number }[] = [];
+
+  for (const sale of sales) {
+    const fecha = new Date(sale.date);
+    const clave = fecha.toDateString();
+    let dia = dias.find((candidato) => candidato.clave === clave);
+    if (!dia) {
+      const semana = fecha.toLocaleDateString('es-AR', { weekday: 'long' });
+      const larga = fecha.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+      const texto = `${semana} ${larga}`;
+      dia = {
+        clave,
+        titulo: texto.charAt(0).toUpperCase() + texto.slice(1),
+        ventas: [],
+        total: 0,
+      };
+      dias.push(dia);
+    }
+    dia.ventas.push(sale);
+    dia.total += sale.totalAmount;
+  }
+
+  return dias;
+};

@@ -206,7 +206,7 @@ function FotosFila({
  * filas, así el bloque de sucursal no comparte el scroll con las cards. El paso
  * 2 conserva todo lo tipeado al volver y no vuelve a pedir las categorías.
  *
- * Patrón: bottom-sheet montado en un portal al `body` (STYLE.md). El panel es
+ * Patrón: bottom-sheet montado en un portal al `body` (DESIGN.md). El panel es
  * una columna con altura tope, el cuerpo del paso es el ÚNICO scroller y el pie
  * va después, reservado en el flujo: nada se pinta encima de las cards ni de los
  * campos (S18). Enter nunca envía: pasa al campo siguiente y en el último campo

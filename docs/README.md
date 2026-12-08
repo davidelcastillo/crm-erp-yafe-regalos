@@ -12,7 +12,7 @@ El trabajo nuevo usa **ODD**, con preguntas de alcance por bug antes de implemen
    - [Exportar inventario a PDF](exportar-inventario-pdf.md).
    - [Caja y cierre de caja](caja-y-cierre.md).
    - [Plan del producto base reutilizable](base-reutilizable.md) (preparación, repositorios y piloto VPS; no implementado).
-4. [Estilo visual](../STYLE.md) para UI/CSS.
+4. [Estilo visual](../DESIGN.md) para UI/CSS.
 
 ## Actual frente a histórico
 

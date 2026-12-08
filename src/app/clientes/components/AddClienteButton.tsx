@@ -100,7 +100,7 @@ export function AddClienteButton({ onAdd }: AddClienteButtonProps) {
       aria-label="Agregar cliente"
     >
       <svg
-        className="w-6 h-6 text-ink"
+        className="w-6 h-6"
         fill="none"
         viewBox="0 0 24 24"
         stroke="currentColor"
@@ -112,6 +112,8 @@ export function AddClienteButton({ onAdd }: AddClienteButtonProps) {
           d="M12 4v16m8-8H4"
         />
       </svg>
+      {/* El nombre visible repite el `aria-label` (WCAG 2.5.3). */}
+      <span>Agregar cliente</span>
     </button>
   );
 }

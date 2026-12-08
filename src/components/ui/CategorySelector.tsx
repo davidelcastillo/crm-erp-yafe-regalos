@@ -55,7 +55,7 @@ export interface CategorySelectorProps {
  * `onOptionsChange`, así que N instancias (una por fila) comparten una sola
  * carga y el padre sigue siendo la fuente de verdad.
  *
- * Design tokens (Airbnb-inspired, see STYLE.md):
+ * Design tokens (Airbnb-inspired, see DESIGN.md):
  *  - White canvas, ink (#222222) text, muted (#6a6a6a) helper.
  *  - Acento de marca (#ec4899) en la píldora «+ Nueva» y en la fila elegida (texto
  *    con el rosa de texto `text-brand-rosa-texto`, AA).

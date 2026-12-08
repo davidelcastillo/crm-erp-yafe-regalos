@@ -33,7 +33,7 @@ export interface BranchFilterDropdownProps {
  * write BranchContext, so the source of truth lives in the caller's state).
  * The "Todas las sucursales" option maps to `null`.
  *
- * Design tokens (Airbnb-inspired, see STYLE.md):
+ * Design tokens (Airbnb-inspired, see DESIGN.md):
  *  - Acento de marca: la fila elegida usa #ec4899 al 10 % de fondo y el rosa de
  *    texto (`text-brand-rosa-texto`, AA) en el texto.
  *  - surface-soft (#f8f8f8) trigger, 44px minimum tap target.

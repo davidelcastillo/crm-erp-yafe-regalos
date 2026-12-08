@@ -513,6 +513,17 @@ describe("AddSaleButton — prendas con talles", () => {
     expect(screen.getByText("4 u.")).toBeInTheDocument();
   });
 
+  it("las tres filas de totales siguen con sus etiquetas y valores", () => {
+    setup();
+    abrirPaso2();
+
+    // La presentación cambió (tarjeta suave + barra cacao), pero las tres filas
+    // que el usuario lee para saber si la venta queda en deuda siguen ahí.
+    expect(screen.getByText("Total Venta")).toBeInTheDocument();
+    expect(screen.getByText("Monto Pagado")).toBeInTheDocument();
+    expect(screen.getByText("Saldo Pendiente")).toBeInTheDocument();
+  });
+
   it("sin cantidad en ninguna combinación no registra la venta", async () => {
     setup();
     abrirPaso2();

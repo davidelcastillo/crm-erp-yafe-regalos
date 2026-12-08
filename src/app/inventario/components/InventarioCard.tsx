@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Product } from "@prisma/client";
 import { updateProduct, deleteProduct, toggleProductActive, updateProductExtended } from "@/app/actions/product";
 import { urlFoto } from "@/components/ui/FotoUploader";
@@ -35,18 +35,25 @@ type ProductExtra = {
 
 const MAX_SUCURSALES_VISIBLES = 3;
 
-function getStockStatus(stock: number): {
-  color: string;
-  bgColor: string;
-  label: string;
-} {
+/**
+ * Columnas de la tabla de escritorio. La cabecera de `InventarioList` y cada
+ * fila la comparten: si se cambia acá, las dos se mueven juntas.
+ *
+ * En `md` son ocho columnas, con «Stock por sucursal» antes de las acciones; el
+ * mismo template sirve en `lg`, donde la columna de sucursales se lleva más lugar.
+ */
+export const GRILLA_INVENTARIO =
+  "md:grid md:items-center md:gap-3 md:grid-cols-[2.75rem_minmax(0,1fr)_6.5rem_6.5rem_6rem_8rem_minmax(0,0.8fr)_2.75rem]";
+
+/** Estado del stock en píldora pastel: el texto siempre acompaña al color. */
+function getStockStatus(stock: number): { tone: string; label: string } {
   if (stock === 0) {
-    return { color: "text-white", bgColor: "bg-negative-strong", label: "Sin stock" };
+    return { tone: "bg-negative/10 text-negative", label: "Sin stock" };
   }
   if (stock <= 5) {
-    return { color: "text-white", bgColor: "bg-warning-strong", label: "Stock bajo" };
+    return { tone: "bg-warning/10 text-warning", label: "Stock bajo" };
   }
-  return { color: "text-white", bgColor: "bg-positive-strong", label: "En stock" };
+  return { tone: "bg-positive/10 text-positive", label: "En stock" };
 }
 
 export function InventarioCard({ product, dataProductId, isHighlighted, onViewMovements, categories = [] }: InventarioCardProps) {
@@ -56,6 +63,30 @@ export function InventarioCard({ product, dataProductId, isHighlighted, onViewMo
   const [isEditingProduct, setIsEditingProduct] = useState(false);
   // Una prenda no se edita con el formulario de producto: tiene su ficha (U3).
   const [isEditingPrenda, setIsEditingPrenda] = useState(false);
+  // En escritorio los tres accesos de la fila se pliegan detrás del «⋯».
+  const [accionesAbiertas, setAccionesAbiertas] = useState(false);
+
+  // Escape cierra el menú de acciones: sin trampa de foco, es un popover.
+  useEffect(() => {
+    if (!accionesAbiertas) return;
+    const cerrar = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAccionesAbiertas(false);
+    };
+    document.addEventListener("keydown", cerrar);
+    return () => document.removeEventListener("keydown", cerrar);
+  }, [accionesAbiertas]);
+
+  // Un popover se cierra también al tocar afuera: si no, el único cierre es
+  // volver a tocar el mismo «⋯» o apretar Escape, y quedan varios abiertos.
+  useEffect(() => {
+    if (!accionesAbiertas) return;
+    const cerrar = (event: PointerEvent) => {
+      const destino = event.target as HTMLElement | null;
+      if (!destino?.closest("[data-acciones-menu]")) setAccionesAbiertas(false);
+    };
+    document.addEventListener("pointerdown", cerrar);
+    return () => document.removeEventListener("pointerdown", cerrar);
+  }, [accionesAbiertas]);
   // Sum stock across all branch rows: correct for "Todas" and for a single branch.
   const displayStock = sumStock(product as unknown as StockSource);
   const [localName, setLocalName] = useState(product.name);
@@ -322,80 +353,103 @@ export function InventarioCard({ product, dataProductId, isHighlighted, onViewMo
   const categorias = extra.categorias ?? [];
 
 // View mode - show product info
+// Escritorio: una fila más de la tabla (`GRILLA_INVENTARIO`). Celular: la
+// tarjeta de siempre. Es el mismo DOM: el `md:contents` del bloque de nombre
+// hace que nombre, código y categorías caigan en sus columnas sin duplicarlos.
    return (
-     <div className={`glass rounded-2xl border border-hairline-soft p-4 ${isHighlighted ? "ring-2 ring-info" : ""}`} data-product-id={dataProductId}>
-       <div className="flex items-start justify-between gap-3">
-         <div className="flex min-w-0 flex-1 items-start gap-3">
-           {portada && (
+     <div className={`flex flex-wrap items-start gap-3 rounded-2xl border border-hairline bg-surface p-4 ${GRILLA_INVENTARIO} md:rounded-none md:border-0 md:bg-transparent md:px-0 md:py-3 ${isHighlighted ? "ring-2 ring-info" : ""}`} data-product-id={dataProductId}>
+           {/* Miniatura de la portada; sin foto, el hueco gris del catálogo. */}
+           {portada ? (
              <img
                src={urlFoto(product.id, portada)}
                alt={product.name}
-               className="h-20 w-16 shrink-0 rounded-lg border border-hairline-soft object-cover"
+               className="h-20 w-16 shrink-0 rounded-lg border border-hairline-soft object-cover md:h-[50px] md:w-10"
+             />
+           ) : (
+             <div
+               aria-hidden="true"
+               className="h-20 w-16 shrink-0 rounded-lg border border-hairline-soft bg-surface-strong md:h-[50px] md:w-10"
              />
            )}
-         <div className="min-w-0 flex-1">
+         <div className="min-w-0 flex-1 md:contents">
            {/* Dos líneas y el nombre completo en `title`: un nombre largo no aplasta la card. */}
            <h3
              title={product.name}
-             className="line-clamp-2 break-words text-base font-semibold text-ink"
+             className="line-clamp-2 break-words text-base font-semibold text-ink md:line-clamp-1"
            >
              {product.name}
            </h3>
-           {product.code && (
-             <code className="mt-1 block max-w-full truncate rounded bg-surface-strong px-2 py-0.5 font-mono text-xs text-ink-muted">
+           {/* Celdas condicionales con relleno: si el código falta y no se emite
+               la celda, la grilla corre todas las siguientes una columna. */}
+           {product.code ? (
+             <code className="mt-1 block max-w-full truncate rounded bg-surface-strong px-2 py-0.5 font-mono text-xs text-ink-muted md:mt-0 md:rounded-none md:bg-transparent md:px-0 md:text-[13px]">
                {product.code}
              </code>
+           ) : (
+             <span aria-hidden="true" className="hidden md:block" />
            )}
            {descripcion && descripcion !== "-" && (
-             <p className="mt-1 line-clamp-2 text-sm text-ink-muted">
+             <p className="mt-1 line-clamp-2 text-sm text-ink-muted md:sr-only">
                {descripcion}
              </p>
            )}
-           {categorias.length > 0 && (
-             <ul aria-label="Categorías" className="mt-2 flex flex-wrap gap-1.5">
-               {categorias.map((fila) => (
-                 <li
-                   key={fila.category.id}
-                   className="rounded-full bg-surface-strong px-2.5 py-1 text-xs text-ink-muted"
-                 >
-                   {fila.category.name}
-                 </li>
-               ))}
-             </ul>
+           {(categorias.length > 0 || variantes.length > 0) && (
+             <div className="mt-2 flex flex-wrap items-center gap-1.5 md:mt-0 md:block md:truncate">
+               {categorias.length > 0 && (
+                 <ul aria-label="Categorías" className="flex flex-wrap gap-1.5 md:inline">
+                   {categorias.map((fila) => (
+                     <li
+                       key={fila.category.id}
+                       className="rounded-full bg-surface-strong px-2.5 py-1 text-xs text-ink-muted md:inline md:rounded-none md:bg-transparent md:px-0 md:py-0"
+                     >
+                       {fila.category.name}
+                     </li>
+                   ))}
+                 </ul>
+               )}
+               {variantes.length > 0 && (
+                 <ul aria-label="Variantes" className="flex flex-wrap gap-1.5 md:ml-1.5 md:inline">
+                   {variantes.map((variante) => (
+                     <li
+                       key={variante.nombre}
+                       className="rounded-full bg-surface-strong px-2.5 py-1 text-xs text-ink-muted md:inline md:rounded-none md:bg-transparent md:px-0 md:py-0"
+                     >
+                       {variante.nombre}
+                     </li>
+                   ))}
+                 </ul>
+               )}
+             </div>
            )}
-           {variantes.length > 0 && (
-             <ul aria-label="Variantes" className="mt-2 flex flex-wrap gap-1.5">
-               {variantes.map((variante) => (
-                 <li
-                   key={variante.nombre}
-                   className="rounded-full bg-surface-strong px-2.5 py-1 text-xs text-ink-muted"
-                 >
-                   {variante.nombre}
-                 </li>
-               ))}
-             </ul>
+           {(categorias.length === 0 && variantes.length === 0) && (
+             <span aria-hidden="true" className="hidden md:block" />
            )}
          </div>
+         {/* Precio y estado: en celular comparten una fila, en escritorio son
+             dos columnas de la tabla (precio a la derecha, números tabulares). */}
+         <div className="flex w-full items-center justify-between gap-2 md:contents">
+           <span className="text-base font-semibold text-ink tabular-nums md:text-right">
+             {formatPrice(product.price)}
+           </span>
+           <span className="flex items-center gap-2">
+             <span
+               className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${status.tone}`}
+             >
+               {status.label}
+             </span>
+             <span className="text-xs text-ink-muted tabular-nums">{displayStock} uds</span>
+           </span>
          </div>
-         <div className="flex shrink-0 flex-col items-end gap-2">
-            <span
-              className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${status.color} ${status.bgColor}`}
-            >
-              {displayStock} uds
-            </span>
-           <span className="text-xs text-ink-muted">{status.label}</span>
-           <span className="text-sm font-semibold text-ink">{formatPrice(product.price)}</span>
-         </div>
-       </div>
 
-       {/* Etiquetas de sucursal: en mobile envuelven y el nombre se recorta. */}
-       {stockBranches.length > 0 && (
-         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Sucursales con stock">
+       {/* Etiquetas de sucursal: en mobile envuelven y el nombre se recorta.
+           En escritorio son la columna «Stock por sucursal». */}
+       {stockBranches.length > 0 ? (
+         <ul className="mt-3 flex flex-wrap gap-1.5 md:mt-0 md:flex-nowrap md:overflow-hidden" aria-label="Sucursales con stock">
            {visibleBranches.map((row) => (
              <li
                key={row.branch.id}
                aria-label={`Stock en ${row.branch.name}: ${row.stock} unidades`}
-               className="inline-block max-w-full truncate rounded-full bg-surface-strong px-2.5 py-1 text-xs text-ink-muted"
+               className="inline-block max-w-full truncate rounded-full bg-surface-strong px-2.5 py-1 text-xs text-ink-muted md:rounded-none md:bg-transparent md:px-0 md:py-0 md:text-[13px]"
              >
                {row.branch.name} · {row.stock}
              </li>
@@ -403,25 +457,43 @@ export function InventarioCard({ product, dataProductId, isHighlighted, onViewMo
            {hiddenBranches > 0 && (
              <li
                aria-label={`${hiddenBranches} sucursales más`}
-               className="inline-block rounded-full bg-surface-strong px-2.5 py-1 text-xs text-ink-muted"
+               className="inline-block rounded-full bg-surface-strong px-2.5 py-1 text-xs text-ink-muted md:rounded-none md:bg-transparent md:px-0 md:py-0 md:text-[13px]"
              >
                +{hiddenBranches}
              </li>
            )}
          </ul>
+       ) : (
+         <span aria-hidden="true" className="hidden md:block" />
        )}
 
-       {/* Los botones se envuelven: en un celular chico no entran los tres en una fila. */}
-       <div className="mt-3 flex flex-wrap gap-2 border-t border-hairline-soft pt-3">
-         <button onClick={handleEdit} className="btn btn-secondary flex-1 whitespace-nowrap">
+       {/* Los botones se envuelven: en un celular chico no entran los tres en una fila.
+           En escritorio quedan detrás del «⋯» de la última columna. */}
+       <div className="mt-3 flex w-full flex-wrap gap-2 border-t border-hairline-soft pt-3 md:relative md:mt-0 md:w-auto md:justify-end md:border-0 md:pt-0" data-acciones-menu>
+         <button
+           type="button"
+           onClick={() => setAccionesAbiertas((abiertas) => !abiertas)}
+           aria-expanded={accionesAbiertas}
+           aria-label={`Más acciones para ${product.code || product.name}`}
+           className="hidden h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:inline-flex"
+         >
+           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+             <path d="M5 12h.01M12 12h.01M19 12h.01" />
+           </svg>
+         </button>
+         <div className={accionesAbiertas
+           ? "flex w-full flex-wrap gap-2 md:absolute md:right-0 md:top-full md:z-20 md:w-52 md:flex-col md:rounded-xl md:border md:border-hairline md:bg-surface md:p-3 md:shadow-[var(--shadow-card)]"
+           : "flex w-full flex-wrap gap-2 md:hidden"}>
+         <button onClick={() => { setAccionesAbiertas(false); handleEdit(); }} className="btn btn-secondary flex-1 whitespace-nowrap md:w-full md:flex-none md:text-sm">
            Editar
          </button>
-         <button onClick={handleViewMovements} className="btn btn-primary flex-1 whitespace-nowrap">
+         <button onClick={() => { setAccionesAbiertas(false); handleViewMovements(); }} className="btn btn-primary flex-1 whitespace-nowrap md:w-full md:flex-none md:text-sm">
            Ver Movimientos
          </button>
-          <button onClick={handleDelete} className="btn btn-danger flex-1 whitespace-nowrap">
+          <button onClick={() => { setAccionesAbiertas(false); handleDelete(); }} className="btn btn-danger flex-1 whitespace-nowrap md:w-full md:flex-none md:text-sm">
             Desactivar
           </button>
+         </div>
        </div>
      </div>
    );

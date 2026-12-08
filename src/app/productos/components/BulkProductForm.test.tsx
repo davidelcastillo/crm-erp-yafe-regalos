@@ -700,7 +700,7 @@ describe("BulkProductForm", () => {
     // El paso 1 no tiene filas ni acción de crear.
     expect(screen.queryAllByLabelText(/^nombre/i)).toHaveLength(0);
     expect(screen.queryByRole("button", { name: /crear \d+ producto/i })).not.toBeInTheDocument();
-    // Una sola acción principal en pantalla (STYLE.md).
+    // Una sola acción principal en pantalla (DESIGN.md).
     const primarios = screen
       .getAllByRole("button")
       .filter((b) => b.className.includes("btn-primary"));

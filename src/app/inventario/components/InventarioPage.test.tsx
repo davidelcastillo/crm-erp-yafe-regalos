@@ -479,13 +479,12 @@ describe("InventarioPage — acceso a inactivos desde PC (S1)", () => {
 
     // La tarjeta de celular ya existía; lo pedido es el acceso desde la barra
     // de PC, que es el contenedor `hidden md:flex` del encabezado.
-    const enlaces = screen.getAllByRole("link", { name: /^Inactivos/ });
-    const barraDePc = enlaces.filter((enlace) =>
-      enlace.parentElement?.className.includes("md:flex")
-    );
+    // Las acciones de la sección viven en el submenú de la barra de PC.
+    const barraDePc = within(
+      screen.getByRole("navigation", { name: "Secciones" })
+    ).getByRole("link", { name: /^Inactivos/ });
 
-    expect(barraDePc).toHaveLength(1);
-    expect(barraDePc[0]).toHaveAttribute("href", "/inventario/inactivos");
+    expect(barraDePc).toHaveAttribute("href", "/inventario/inactivos");
   });
 });
 
@@ -493,13 +492,11 @@ describe("InventarioPage — un solo acceso a impresión (T3a-2)", () => {
   it("la barra de PC tiene «Imprimir» y su paso de etiquetas abre el wizard", async () => {
     await renderPage();
 
-    const botones = screen.getAllByRole("button", { name: /^Imprimir/ });
-    const barraDePc = botones.filter((boton) =>
-      boton.parentElement?.className.includes("md:flex")
-    );
-    expect(barraDePc).toHaveLength(1);
+    const barraDePc = within(
+      screen.getByRole("navigation", { name: "Secciones" })
+    ).getByRole("button", { name: /^Imprimir/ });
 
-    fireEvent.click(barraDePc[0]);
+    fireEvent.click(barraDePc);
     fireEvent.click(await screen.findByRole("button", { name: /Etiquetas de precio/ }));
 
     expect(await screen.findByText("Etiquetas de precio")).toBeInTheDocument();
@@ -601,21 +598,26 @@ describe("InventarioPage — «Inactivos» sigue en el menú ☰ (S3)", () => {
   });
 });
 
-describe("Inventario: buscador en su propia tarjeta (S16)", () => {
-  it("el buscador vive en una tarjeta de vidrio propia, fuera de la hoja de la lista", async () => {
+describe("Inventario: buscador en la fila del encabezado (S16)", () => {
+  it("el buscador vive en la fila del encabezado, fuera del panel de la lista", async () => {
     render(<InventarioPage />);
 
     // Aparece recién cuando la página terminó de cargar (antes muestra esqueletos).
     const buscador = await screen.findByPlaceholderText("Buscar producto...");
-    // Su bloque es el de vidrio reforzado, separado del que contiene la lista.
-    expect(buscador.closest(".glass-strong")).not.toBeNull();
-    expect(buscador.closest('[class*="rounded-t-"]')).toBeNull();
+    // Pase visual 3: el encabezado es la fila del kit (`main-head`) y la página
+    // dejó de usar vidrio, así que la tarjeta `glass-strong` ya no existe. Lo que
+    // sigue valiendo es que el buscador está en el encabezado y no en el panel.
+    expect(buscador.closest("[data-inventario-head]")).not.toBeNull();
+    expect(buscador.closest("[data-inventario-panel]")).toBeNull();
+    expect(buscador.closest(".glass-strong")).toBeNull();
   });
 });
 
 // ---------------------------------------------------------------------------
-// Filtro por tipo de ítem (pedido del dueño: «filtrar las prendas, las que
-// tengan el código tipo RP…»). El tipo se lee de `Product.kind`, no del código.
+// Filtro por categoría (pedido del dueño: «el tipo lo saquemos directamente del
+// selector»). Una sola lista: las categorías de prenda (`CategoriaPrenda`) y
+// las de producto (`Category`) se juntan por nombre, porque son tablas
+// distintas y sus ids se pisan.
 // ---------------------------------------------------------------------------
 const prendaRemera = {
   ...createdProduct,
@@ -644,13 +646,7 @@ const categoriasPrenda = [
   { id: 6, name: "Pantalones", esUnicaPorDefecto: false, codePrefix: "RPI" },
 ];
 
-/** Abre el filtro «Tipo» y elige una de sus tres opciones. */
-async function elegirTipo(label: "Todos" | "Prendas" | "Productos") {
-  fireEvent.click(screen.getByRole("button", { name: "Tipo" }));
-  fireEvent.click(await screen.findByRole("button", { name: label }));
-}
-
-describe("InventarioPage — filtro por tipo de ítem (Prendas / Productos)", () => {
+describe("InventarioPage — filtro por categoría (prenda y producto)", () => {
   beforeEach(() => {
     mockGetProductsWithBranchStock.mockResolvedValue({
       success: true,
@@ -662,59 +658,35 @@ describe("InventarioPage — filtro por tipo de ítem (Prendas / Productos)", ()
     });
   });
 
-  it("«Prendas» deja solo los ítems con kind PRENDA", async () => {
+  it("la fila de filtros ya no tiene «Tipo»", async () => {
     await renderPage();
 
-    await elegirTipo("Prendas");
-
-    await waitFor(() => {
-      expect(screen.queryByText("Jabón de Avena")).not.toBeInTheDocument();
-    });
-    expect(screen.getByText("Remera Vintage")).toBeInTheDocument();
-    expect(screen.getByText("Pantalón Cargo")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tipo" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Categoría" })).toBeInTheDocument();
   });
 
-  it("«Productos» deja solo los ítems que no son prenda", async () => {
+  it("el selector de categoría junta las de prenda y las de producto", async () => {
     await renderPage();
 
-    await elegirTipo("Productos");
-
-    await waitFor(() => {
-      expect(screen.queryByText("Remera Vintage")).not.toBeInTheDocument();
-    });
-    expect(screen.queryByText("Pantalón Cargo")).not.toBeInTheDocument();
-    expect(screen.getByText("Jabón de Avena")).toBeInTheDocument();
-  });
-
-  it("«Todos» no filtra por tipo", async () => {
-    await renderPage();
-    await elegirTipo("Prendas");
-    await elegirTipo("Todos");
-
-    await waitFor(() => {
-      expect(screen.getByText("Jabón de Avena")).toBeInTheDocument();
-    });
-    expect(screen.getByText("Remera Vintage")).toBeInTheDocument();
-    expect(screen.getByText("Pantalón Cargo")).toBeInTheDocument();
-  });
-
-  it("con «Prendas» el selector de categoría lista las categorías de prenda y acota", async () => {
-    await renderPage();
-
-    await elegirTipo("Prendas");
     fireEvent.click(screen.getByRole("button", { name: "Categoría" }));
 
-    // La lista de categorías es la de prenda, no la de producto.
     expect(await screen.findByRole("button", { name: "Remeras" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pantalones" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Limpieza" })).not.toBeInTheDocument();
+    // La de producto sigue estando: la lista es una sola.
+    expect(screen.getByRole("button", { name: "Limpieza" })).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remeras" }));
+  it("elegir una categoría de prenda acota la lista por nombre", async () => {
+    await renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Categoría" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remeras" }));
 
     await waitFor(() => {
       expect(screen.queryByText("Pantalón Cargo")).not.toBeInTheDocument();
     });
     expect(screen.getByText("Remera Vintage")).toBeInTheDocument();
+    expect(screen.queryByText("Jabón de Avena")).not.toBeInTheDocument();
   });
 
   it("se combina con la sucursal y con la búsqueda", async () => {
@@ -733,8 +705,7 @@ describe("InventarioPage — filtro por tipo de ítem (Prendas / Productos)", ()
       });
     });
 
-    // Tipo + búsqueda: queda solo la prenda que coincide con el término.
-    await elegirTipo("Prendas");
+    // Búsqueda: queda solo la prenda que coincide con el término.
     fireEvent.change(screen.getByLabelText(/buscar producto/i), {
       target: { value: "pantalón" },
     });
@@ -748,25 +719,151 @@ describe("InventarioPage — filtro por tipo de ítem (Prendas / Productos)", ()
       activeOnly: true,
     });
   });
+});
 
-  it("sin prendas en el catálogo no rompe y oculta el selector de categorías", async () => {
+// ---------------------------------------------------------------------------
+// Pase visual 4 contra el kit (`polkalinas-html/sistema/prendas.html`):
+// ☰ a la izquierda de la barra cacao, el resumen adentro de `.mob-head` en el
+// celular y bajo el `h1` de `.main-head` en escritorio, la sucursal y el stock
+// bajo dentro del panel, las dos tarjetas de acción con color y el alta como un
+// solo nodo (píldora flotante en el celular, inline en el encabezado en PC).
+// ---------------------------------------------------------------------------
+const conStock = {
+  ...createdProduct,
+  id: 9,
+  name: "Detergente con stock",
+  code: "DE001",
+  inventory: [
+    {
+      id: 1,
+      branchId: 1,
+      productId: 9,
+      stock: 20,
+      lastUpdated: new Date(),
+      branch: { id: 1, name: "Principal" },
+    },
+  ],
+} as unknown as Product;
+
+describe("InventarioPage — pase visual 4 (barra cacao y fila de filtros)", () => {
+  it("el ☰ va primero en la barra cacao: menú, logo y título", async () => {
+    await renderPage();
+
+    const menu = screen.getByLabelText("Abrir menú");
+    const barra = menu.closest("header");
+    expect(barra).not.toBeNull();
+    // El disparador del menú abre la barra: es el primer hijo del encabezado.
+    expect((barra as HTMLElement).firstElementChild).toBe(menu);
+
+    const titulo = within(barra as HTMLElement).getByRole("heading", {
+      name: "Inventario",
+    });
+    // Y el título sigue después de él, como en `.mob-head`.
+    expect(
+      menu.compareDocumentPosition(titulo) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it("el resumen vive en la barra cacao y también bajo el h1 de escritorio", async () => {
+    await renderPage();
+
+    const resumenes = screen.getAllByText(
+      /\d+ productos · \d+ con stock bajo · \d+ unidades/
+    );
+    // Mismo texto, dos lugares del kit: `.mob-head small` y `.main-head p`.
+    expect(resumenes).toHaveLength(2);
+    expect(resumenes.filter((n) => n.closest("header") !== null)).toHaveLength(1);
+    expect(
+      resumenes.filter((n) => n.closest("[data-inventario-head]") !== null)
+    ).toHaveLength(1);
+    // Recuentos reales del fixture: 1 producto, 0 unidades (sin stock).
+    expect(screen.getAllByText("1 productos · 1 con stock bajo · 0 unidades")).toHaveLength(2);
+  });
+
+  it("la fila de pestañas desapareció: «Todos (N)» ya no existe", async () => {
+    await renderPage();
+
+    expect(screen.queryByRole("button", { name: /^Todos \(/ })).toBeNull();
+    // El stock bajo no se perdió: es un conmutador dentro del panel.
+    const panel = document.querySelector("[data-inventario-panel]");
+    expect(panel).not.toBeNull();
+    const stockBajo = screen.getByRole("button", { name: "Stock bajo (1)" });
+    expect(panel?.contains(stockBajo)).toBe(true);
+    expect(stockBajo).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("la sucursal dejó el encabezado y vive en la fila de filtros del panel", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /todas las sucursales/i })).toBeEnabled();
+    });
+    const sucursal = screen.getByRole("button", { name: /todas las sucursales/i });
+    const panel = document.querySelector("[data-inventario-panel]");
+    expect(panel?.contains(sucursal)).toBe(true);
+    expect(sucursal.closest("[data-inventario-head]")).toBeNull();
+  });
+
+  it("el conmutador «Stock bajo (N)» sigue filtrando la lista", async () => {
     mockGetProductsWithBranchStock.mockResolvedValue({
       success: true,
-      data: [createdProduct],
+      data: [createdProduct, conStock],
     } as never);
-    (getCategoriaPrendaOptions as jest.Mock).mockResolvedValue({
-      success: true,
-      data: [],
-    });
 
     await renderPage();
-    await elegirTipo("Prendas");
+    expect(screen.getByText("Detergente con stock")).toBeInTheDocument();
 
-    expect(screen.queryByText("Jabón de Avena")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Categoría" })).not.toBeInTheDocument();
+    const stockBajo = screen.getByRole("button", { name: "Stock bajo (1)" });
+    fireEvent.click(stockBajo);
 
-    // Y se puede volver a la vista completa sin recargar.
-    await elegirTipo("Todos");
+    await waitFor(() => {
+      expect(screen.queryByText("Detergente con stock")).not.toBeInTheDocument();
+    });
     expect(screen.getByText("Jabón de Avena")).toBeInTheDocument();
+    expect(stockBajo).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("«Stock» va en cacao y «Imprimir» en frutilla, con ícono y texto en crema", async () => {
+    await renderPage();
+
+    const banda = screen.getByRole("group", { name: "Acciones de la página" });
+    const stock = within(banda).getByRole("button", { name: /^Stock/ });
+    const imprimir = within(banda).getByRole("button", { name: /^Imprimir/ });
+
+    expect(stock.className).toContain("bg-ink");
+    expect(imprimir.className).toContain("bg-brand-rosa-fuerte");
+    // Ícono y texto en crema: el color va en las tres piezas, no en el relleno.
+    for (const [tarjeta, titulo, pista] of [
+      [stock, "Stock", "Mover, entrada/salida y control"],
+      [imprimir, "Imprimir", "Lista y etiquetas"],
+    ] as const) {
+      expect(within(tarjeta).getByText(titulo).className).toContain("text-light-surface");
+      expect(within(tarjeta).getByText(pista).className).toContain("text-light-surface");
+    }
+  });
+
+  it("el alta de producto es un solo nodo: flotante en celular, inline en el encabezado de PC", async () => {
+    await renderPage();
+
+    const alta = screen.getAllByLabelText("Agregar producto");
+    // Un segundo nodo con el mismo `aria-label` rompería el acceso por nombre.
+    expect(alta).toHaveLength(1);
+    expect(alta[0].closest("[data-inventario-head]")).not.toBeNull();
+    expect(alta[0].className).toContain("fixed");
+    expect(alta[0].className).toContain("md:static");
+  });
+});
+
+describe("InventarioPage — la cáscara está en carga (S3)", () => {
+  it("pinta el sidebar con «Inventario» activo mientras el catálogo carga", () => {
+    render(<InventarioPage />);
+
+    expect(screen.getByText("Cargando inventario...")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Inventario" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    // El submenú de la sección también está desde el primer frame.
+    expect(screen.getByRole("button", { name: "Stock" })).toBeInTheDocument();
   });
 });

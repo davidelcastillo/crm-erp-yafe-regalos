@@ -1,0 +1,181 @@
+# Polish cáscara cacao — migrar las páginas internas al shell del kit
+
+Trabajo con continuidad: la ronda de polish de Polkalinas migró `/inventario` y `/ventas` a la
+cáscara cacao (`AppShell`), dejó `DESIGN.md` + `PRODUCT.md` como autoridad visual y **no commiteó**.
+Quedan siete páginas internas con el estilo viejo (degradé de marca + vidrio).
+Árbol real de los cambios: `D:/SeguimientosCompras/seguimientos-compras` (worktree `main`, sin commit).
+
+## Specs
+
+- **S1** — «los 2 colores estan buenos los implementemos ... Actualicemos ahora el desing.md y el
+  product.md con este nuevo estilo tal como esta la pagina de inventario, y intentemos aplicarlo
+  ahora en la pagina de ventas a ber como queda».
+- **S2** — «que cada card de venta tenga un border asi como los productos tiene en inventario».
+- **S3** — «agreguemos al skeleton de carga el sidebar, actualmete no sale en pc».
+- **S4** — «Cuando terminen guardemos memoria y guardemos el desing y el product, mañana seguimos
+  con las demas paginas que faltan».
+- **S5** — «desing sigamos ahora bajo las directrices anteriores con /compras».
+- **S6** — «en la carpeta de html hay una nueva carpeta que dice v2 dentro hay html y css de diseño de
+  algunas paginas, revisa el sidebar, mira como lo divide por secciones General (Dashboard y
+  Notificaciones {En este caso notificaciones nosotros no tenemos) - Ventas (Ventas, Pedidos y Eventos
+  {En nuestro caso no esta la seccion de eventos y de ahi sale un submenu como ahora con Movimientos
+  de Caja y Cierres de caja) )- Stock (Inventario, Compras, Control de stock {...}, Movimientos de
+  stock {...}, Etiqutas {...}) - Negocio (Reportes, Sucursales y Auditoria). Las paginas que no te pase
+  aun, ya luego te paso el diseño y me preguntas masomenos como funcionan».
+- **S7** — «la de ventas fijate de implementar el color del menu desplegable y si se puede el divisor de
+  fechas, es decir dice por ejemplo Jueves 4 de diciembre y todas las ventas de ese dia, hagamos eso si
+  se puede, lo demas lo dejemos como ya lo tenemos o vos decis implementar algun cambi que propone el
+  html».
+- **S8** — «los modales, sigamos con lo de witazard por pasos como tenemos atuclmente pero adoptemos el
+  estilo de esos modales, el blur de atras no tan fuerte, los colores, la disposicion de los elementos,
+  los colores activos y demas el selector de ingreso y egreso en los modales donde se aplican y el
+  resumen en un bolor como amarrillento».
+- **S9** — «La pagina de pedidos y dashbora podemos aplicar el estilo que propone en el html».
+- **S10** — «Para celulares, propones dejar los iconos actuales y esconder los otros en elmenu
+  hamburgesa o quizas decis de poner alguno mas o cambiarlos quizas por prioridad?».
+
+Reglas heredadas que gobiernan cada página migrada (autoridad: `DESIGN.md`, secciones «Shell (cáscara
+del sistema)», «Action cards» y «Orden de una página interna»):
+
+- **R1** — Orden de la página: encabezado con `h1` y resumen de datos reales → buscador (si lo hay)
+  → banda de ActionCards solo en celular → panel blanco que abre con su fila de filtros y sigue con
+  la lista → acción flotante. Los filtros nunca quedan sueltos fuera del panel.
+- **R2** — Nada de vidrio ni degradé dentro de una página con la cáscara; tampoco `PageHeader`.
+- **R3** — Borde o sombra, nunca las dos: las tarjetas de lista llevan `border border-hairline` y
+  ningún sombreado.
+- **R4** — El estado de carga dibuja la cáscara real desde el primer frame (sidebar, submenú, header
+  cacao) con la forma de lo que va a llegar; jamás un relleno vacío.
+- **R5** — La ruta migrada se suma a `RUTAS_CON_NAV_LATERAL` de `BottomNav` (dos navegaciones
+  simultáneas no se aceptan).
+- **R6** — El resumen de la cáscara son datos reales de la página; durante la carga dice «Cargando…».
+
+## Tasks
+
+| ID | Página | S# | Ruta | Estado | Commit |
+| --- | --- | --- | --- | --- | --- |
+| T1 | /compras | S5, S2, S3 | `src/app/compras/page.tsx`, `src/app/compras/components/PurchasesList.tsx`, `src/components/BottomNav.tsx` | hecho | — |
+| T2 | /productos | S4 | pendiente | pendiente | — |
+| T3 | /clientes | S4 | pendiente | pendiente | — |
+| T4 | /reportes | S4 | pendiente | pendiente | — |
+| T5 | /dashboard | S4 | pendiente | pendiente | — |
+| T6 | /inventario/control | S4 | pendiente | pendiente | — |
+| T7 | /inventario/inactivos | S4 | pendiente | pendiente | — |
+| T8 | Sidebar v2: grupos General / Ventas / Stock / Negocio + juego de íconos del v2 compartido con la barra inferior y el menú ☰ | S6 | `src/components/ui/navIcons.ts`, `src/components/ui/AppShell.tsx`, `src/components/BottomNav.tsx` | hecho | — |
+| T9 | /ventas: submenú de caja (Movimientos / Cierres) colgando de Ventas, color del menú desplegable y divisor por día | S7 | `src/app/ventas/page.tsx`, `src/app/ventas/components/SalesList.tsx` | hecho (L7) | — |
+| T10 | Modales con el estilo del v2 (fondo con menos blur, rellenos, selector ingreso/egreso, resumen amarillento) | S8 | `src/app/ventas/components/*Modal.tsx`, modales de stock | pendiente | — |
+| T11 | /ventas/pedidos y /dashboard con el estilo del v2 | S9 | `src/app/ventas/pedidos/`, `src/app/dashboard/` | pendiente | — |
+
+## Fase v2: páginas nuevas (S11-S17)
+
+- **S11** — «En la pagina de etiquetas Se deberian mostrar primero un selector de surucsales que no estan
+  por si se quiere filtrar por sucursal, luego tal como esta el html, el paso 1 de que etiquetas queres
+  imprimir, el paso 2 para seleccionar el tamaño y el paso 3 de como va a salir (recorda que en nuestro
+  sistema tenemos 3 tipós de etiquetas 1.Productos normales 2.Ropa grandes y medianas 3Peluches se
+  deberian mostrar un selector para seleccionar si es ropa o péluche para seleccionar la etiqueta
+  especifica. revisar tambien la vista en celulares».
+- **S12** — «En la pagina de movimeintos de stock, como tal se listan los movimeintos separados por
+  fechas y por surucursales, tambien con la posibnilidad de buscar el codigo, integremos todo asi como
+  esta en /inventarios, luego el boton de transferir abre el modal para realizar un nuevo movimiento tal
+  como lo tenemos actualmente en 3 pasos».
+- **S13** — «La pagina de reportes usamos la del html, la de sucursales tambien usemos la del html pero
+  quitando la parte de equipo».
+- **S14** — «La de control de stock es similiar al movimientos la pagina como tal lista los controles
+  anteriroes y se puede iniciar un nuevo control tal como tenemos actualmetne, 1ro seleccionar la
+  sucursal y luego hacer el control, mostremos la pagina que propone el html que se ve buena. (la logica
+  de dejar control pausado o aceptar faltantes debe sefguir)».
+- **S15** — «La pagina de cierre de caja tambien como la de moviemintos, una pagina principal que lsite
+  los cierres anteriores por cada sucursal, los detalles, y el boton para iniciar un nuevo control, el
+  modal tambien hagamos una combinacione entre el nuestro y el html».
+- **S16** — «La pagina de notificaciones no la implementaremos por ahora y la de auditoria si, con los
+  filtros y buscadores».
+- **S17** — «La parte de eventos y ferias no la implementamos».
+- **S18** — «en compras y ventas y todos lados donde salgan numeros grandes, no te olvides de usar las
+  , despues de los 000 por ejemplo actualmente se ve todo junto el numero y no tiene la coma de los
+  miles». En es-AR el separador de miles es el punto y el decimal la coma: los montos se leen
+  `$ 17.500` y `$ 1.234,56`, sin centavos cuando el valor es entero.
+
+| ID | Página | S# | Estado |
+| --- | --- | --- | --- |
+| T12 | /etiquetas (nueva): filtro de sucursal + pasos 1-3 y selector ropa/peluche | S11 | pendiente |
+| T13 | /inventario/movimientos (nueva): movimientos por fecha y sucursal, buscador de código, transferir | S12 | pendiente |
+| T14 | /reportes con el diseño del v2 | S13 | pendiente |
+| T15 | /sucursales con el diseño del v2, sin la parte de equipo | S13 | pendiente |
+| T16 | /inventario/control page (nueva) que lista controles y permite iniciar uno | S14 | pendiente |
+| T17 | /ventas/cierres (nueva): cierres anteriores por sucursal, detalle y nuevo cierre | S15 | pendiente |
+| T18 | /auditoria (nueva): filtros y buscadores | S16 | pendiente |
+| T19 | Formato de miles en todos los montos y contadores (`src/lib/format.ts`) | S18 | hecho (L8) |
+
+Decisiones del dueño (L8): `/auditoria` **unifica lo que ya está registrado** (movimientos de stock,
+movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla ni migración nueva.
+`/reportes` conserva **los reportes actuales** con la disposición y el estilo del v2. `/etiquetas`
+**reemplaza** al «Imprimir» que hoy abre el modal desde el submenú de Inventario: no quedan dos caminos.
+
+## Log
+
+- **L1** — «impecable», ronda anterior (2026-12-08): «polish ... en celulales saquemos el Tipo de los
+  selectores que estan ahi (Stock por Sucursal-Tipo-Categoria-Ordenar por) el tipo lo saquemos
+  directamente del selector» · «el logo que esta puesto en el header lo cambiemos por el que esta en
+  public/polkalia-alt-webp» · «Para vista en pc Saquemos primero el boton de stock bajo porque esta
+  solo ahi flotando y se ve mal, o lo muevamos a alguna lado donde no quede mal» · «en el sidebar de
+  pc, sobre la pagina activa, sale el bg de color rosa pero cambiemos que la letra se vea en color
+  marron» · «el orden debe ser Dashboard - Compras - Ventas - Pedidos - Inventario, stock e imprimir
+  si deben ir en el segundo nivel como estan actualmente, lo de reportes nose donde ira» · «arreglemos
+  que se sigue viendo el button navabar en pc cuando ya no se deberia ver, ademas ... los menus
+  especificos de cada seccion salgan como u submenu desplegable en el sidebar solo para pc» · «que no
+  salga la felcha esa para desplegar el submenu que siempre se muestre el submenu si es que tiene y la
+  liena esa la hagamos del color rosa asi como el bg de active» · «Cuando terminen guardemos memoria y
+  guardemos el desing y el product, mañana seguimos con las demas paginas que faltan».
+  Resultado: `AppShell` compartido, /inventario y /ventas migrados, DESIGN.md y PRODUCT.md al día,
+  18/18 suites y 243 tests verdes. Nada commiteado.
+- **L2** — «Abrime el server y te preparo para lo siguiente». Servidor de desarrollo levantado sobre
+  el árbol real (`/d/SeguimientosCompras/seguimientos-compras`, `next dev` en :3000). El worktree
+  `D:/orca/workspaces/seguimientos-compras/impecable` es un worktree enlazado del mismo clon, en la
+  rama `davidelcastillo/impecable` y limpio: **no** tiene los cambios del polish ni un
+  `node_modules/.bin/next` usable.
+- **L3** — «desing sigamos ahora bajo las directrices anteriores con /compras». Arranca T1.
+- **L4** — T1 cerrada: `/compras` monta `AppShell` (`title="Compras"`, resumen real «N compras
+  registradas», `activeHref="/compras"`), encabezado → panel con el filtro de sucursal adentro →
+  lista; se retiraron `PageHeader`, `brand-gradient`, `glass` y el movimiento de scroll. Sin buscador
+  ni banda de ActionCards: la página no tiene esas acciones y el esqueleto no las inventa. Tarjetas de
+  compra con `border border-hairline` en vez de vidrio (R3). `/compras` sumada a
+  `RUTAS_CON_NAV_LATERAL`. Evidencia: `npm run test:local-db -- src/components/BottomNav
+  src/app/compras src/app/ventas src/app/inventario/components` → **22/22 suites, 297 tests** (los 2
+  casos nuevos de cáscara fallaron de verdad antes del cambio); `npx tsc --noEmit` 0; `eslint` 0
+  errores (6 warnings preexistentes de `BottomNav`); detector Impeccable: 26 advisories, el único
+  hallazgo en lo tocado es `text-[34px]` del kit (el mismo del encabezado de /ventas).
+- **L5** — «polish antes de seguir a las siguiente paginas, no hay consistencia entre los iconos del
+  sidebar con los del buttonnavbar». El sidebar y la barra del celular dibujaban cada destino distinto
+  (casa, bolsa, recibo, caja, etiqueta contra grilla, carrito, bolsa, recibo, portapapeles). Se creó
+  `src/components/ui/navIcons.ts` con **un solo juego de trazos** (caja 24, trazo 2, sin relleno), que
+  consumen `AppShell` (20 px) y `BottomNav` (22 px, con `Icono`); se borraron los cinco componentes de
+  ícono locales de `BottomNav` y, con ellos, sus 6 warnings de eslint. `DESIGN.md` documenta la regla
+  en «Navigation». Evidencia: RED del caso nuevo (el `d` de la barra no coincidía con el de la cáscara)
+  → `npm run test:local-db -- src/components/BottomNav src/app/compras src/app/ventas
+  src/app/inventario` **24/24 suites, 319 tests** · `tsc` 0 · `eslint` 0 · detector: 3 advisories de
+  tamaño del kit (22 y 34 px, los mismos del pase anterior).
+- **L6** — «revisa el sidebar, mira como lo divide por secciones ...». T8: el sidebar pasó a cuatro
+  grupos con encabezado de texto (General · Ventas · Stock · Negocio) y el juego de íconos del v2
+  reemplazó al anterior en el mapa compartido (`navIcons.ts`, ahora `ICONO_NAV` + `ICONO_DE_RUTA`).
+  El menú ☰ del celular también se agrupa y usa el mismo mapa (18 px). No se agregaron enlaces
+  muertos: `Control de stock`, `Movimientos de stock`, `Etiquetas` y `Auditoría` entran cuando su
+  página exista. Las filas conservan 44 px de alto (el v2 dibuja 36). Evidencia: `tsc` 0 · `eslint` 0 ·
+  `src/components/BottomNav src/app/compras src/app/ventas src/app/inventario` **24/24 suites, 319
+  tests** · build OK.
+- **L8** — Reanudación tras el cierre de la terminal (2026-12-08). Se creó la rama **`feat/impecable-v2`**
+  sobre el árbol real, con el trabajo sin commitear como base. **T19** estaba cortado en RED: existía
+  `src/lib/format.test.ts` (8 casos) y faltaba `src/lib/format.ts`; se implementó con `Intl` es-AR
+  (miles con punto, cero o dos decimales según el valor) y quedó **8/8 verde**. La suite completa con
+  `npm test` muere por **OOM de Node**, no por tests: el comando usable en esta máquina es
+  `NODE_OPTIONS=--max-old-space-size=4096 npx jest --maxWorkers=2`. T12-T18 se reparten entre
+  escritores con superficies disjuntas; el registro de rutas (BottomNav, `proxy`, `navIcons`) y el
+  retiro del «Imprimir» del submenú de Inventario los hace el padre al integrar, para no duplicar
+  ediciones sobre los mismos archivos.
+- **L7** — «la de ventas fijate de implementar el color del menu desplegable y si se puede el divisor
+  de fechas ...». Aclaró que «el menú desplegable» es **el panel que se abre al ver el detalle de la
+  venta**. T9: `SalesList` agrupa por día local con `h2` en serif itálica y el recuento + total del día
+  a la derecha (formato `es-AR`, `tabular-nums`), y el detalle expandido pasó a **crema
+  (`bg-background`)** con `role="region"` + `aria-label="Detalle de la venta"` en lugar del blanco de
+  la tarjeta. El submenú de Ventas en el sidebar y en el menú ☰ lista **Movimientos de caja** y
+  **Cierres de caja** directo, sin íconos (el v2 los dibuja solo con texto): `ShellAction.icon` pasó a
+  opcional. La tarjeta «Caja» del celular sigue abriendo el menú de pasos, como estaba. Evidencia:
+  `src/app/ventas` **8/8 suites, 83 tests** · `tsc` 0 · `eslint` 0.

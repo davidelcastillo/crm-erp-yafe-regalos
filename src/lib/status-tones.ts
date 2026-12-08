@@ -1,7 +1,7 @@
 /**
  * Colores de los estados de sucursal, un color por caso.
  *
- * Regla (ver `status-tones.test.ts` y STYLE.md): el texto de estos badges es
+ * Regla (ver `status-tones.test.ts` y DESIGN.md): el texto de estos badges es
  * chico (11-12px), así que cada par fondo/texto tiene que llegar a **4.5:1**
  * de contraste (WCAG 2.1 AA para texto normal); **3:1** es el piso para texto
  * grande y para lo no textual.

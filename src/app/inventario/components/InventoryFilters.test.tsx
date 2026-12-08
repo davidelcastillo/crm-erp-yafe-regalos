@@ -12,11 +12,14 @@ import { InventoryFilters, INVENTORY_SORT_OPTIONS } from "./InventoryFilters";
 const renderFilters = (overrides: Partial<Parameters<typeof InventoryFilters>[0]> = {}) =>
   render(
     <InventoryFilters
-      categories={[{ id: 1, name: "Limpieza" }]}
-      selectedCategoryId={null}
-      onFilterChange={jest.fn()}
+      categories={["Limpieza"]}
+      selectedCategory={null}
+      onCategoryChange={jest.fn()}
       sortBy="code"
       onSortChange={jest.fn()}
+      showOnlyLowStock={false}
+      onLowStockChange={jest.fn()}
+      lowStockCount={3}
       {...overrides}
     />
   );
@@ -37,10 +40,12 @@ describe("InventoryFilters — filtros con el desplegable del sistema (S18/U3)",
     const grid = categoria.closest("div.grid");
     expect(grid).not.toBeNull();
     expect(grid).toBe(orden.closest("div.grid"));
+    // El kit no tiene filtro de tipo: la fila no lo pinta.
+    expect(screen.queryByRole("button", { name: "Tipo" })).not.toBeInTheDocument();
   });
 
   it("el filtro de categoría arranca en «Todas» y ofrece la lista de categorías", () => {
-    renderFilters({ categories: [{ id: 1, name: "Limpieza" }, { id: 7, name: "Alimentos" }] });
+    renderFilters({ categories: ["Limpieza", "Alimentos"] });
 
     const categoria = screen.getByRole("button", { name: "Categoría" });
     expect(categoria).toHaveTextContent("Todas las categorías");
@@ -55,23 +60,23 @@ describe("InventoryFilters — filtros con el desplegable del sistema (S18/U3)",
   });
 
   it("elegir «Todas las categorías» avisa null", () => {
-    const onFilterChange = jest.fn();
-    renderFilters({ selectedCategoryId: 7, onFilterChange });
+    const onCategoryChange = jest.fn();
+    renderFilters({ selectedCategory: "Alimentos", onCategoryChange });
 
     fireEvent.click(screen.getByRole("button", { name: "Categoría" }));
     fireEvent.click(screen.getByRole("button", { name: "Todas las categorías" }));
 
-    expect(onFilterChange).toHaveBeenCalledWith(null);
+    expect(onCategoryChange).toHaveBeenCalledWith(null);
   });
 
-  it("elegir una categoría avisa su id numérico", () => {
-    const onFilterChange = jest.fn();
-    renderFilters({ categories: [{ id: 7, name: "Alimentos" }], onFilterChange });
+  it("elegir una categoría avisa su nombre", () => {
+    const onCategoryChange = jest.fn();
+    renderFilters({ categories: ["Alimentos"], onCategoryChange });
 
     fireEvent.click(screen.getByRole("button", { name: "Categoría" }));
     fireEvent.click(screen.getByRole("button", { name: "Alimentos" }));
 
-    expect(onFilterChange).toHaveBeenCalledWith(7);
+    expect(onCategoryChange).toHaveBeenCalledWith("Alimentos");
   });
 
   it("el filtro de orden ofrece las opciones de la lista y avisa el valor", () => {
@@ -89,5 +94,42 @@ describe("InventoryFilters — filtros con el desplegable del sistema (S18/U3)",
 
     fireEvent.click(screen.getByRole("button", { name: "Stock: mayor a menor" }));
     expect(onSortChange).toHaveBeenCalledWith("stock-desc");
+  });
+});
+
+/**
+ * Pase visual 4: la sucursal y el conmutador de stock bajo dejaron la fila de
+ * pestañas del encabezado y ahora viven en la fila de filtros del panel
+ * (`.filtros-sis` del kit). El stock bajo es binario: botón con `aria-pressed`,
+ * no un `<select>`.
+ */
+describe("InventoryFilters — sucursal y stock bajo en la fila del panel", () => {
+  it("la sucursal entra en la misma fila de filtros, antes del resto", () => {
+    renderFilters({ branchFilter: <button type="button">sucursal de prueba</button> });
+
+    const sucursal = screen.getByRole("button", { name: "sucursal de prueba" });
+    const categoria = screen.getByRole("button", { name: "Categoría" });
+    expect(sucursal.closest("div.grid")).not.toBeNull();
+    expect(sucursal.closest("div.grid")).toBe(categoria.closest("div.grid"));
+  });
+
+  it("el stock bajo es un conmutador con su recuento y no un select", () => {
+    const onLowStockChange = jest.fn();
+    renderFilters({ lowStockCount: 4, onLowStockChange });
+
+    const conmutador = screen.getByRole("button", { name: "Stock bajo (4)" });
+    expect(conmutador).toHaveAttribute("aria-pressed", "false");
+    expect(conmutador).not.toHaveAttribute("aria-expanded");
+
+    fireEvent.click(conmutador);
+    expect(onLowStockChange).toHaveBeenCalledWith(true);
+  });
+
+  it("encendido queda en cacao, como la pestaña activa del kit", () => {
+    renderFilters({ showOnlyLowStock: true, lowStockCount: 2 });
+
+    const conmutador = screen.getByRole("button", { name: "Stock bajo (2)" });
+    expect(conmutador).toHaveAttribute("aria-pressed", "true");
+    expect(conmutador.className).toContain("bg-ink");
   });
 });
