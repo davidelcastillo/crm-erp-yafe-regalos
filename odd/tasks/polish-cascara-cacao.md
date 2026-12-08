@@ -179,9 +179,13 @@ movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla n
   cierres de caja y los arreglos de `react-hooks/set-state-in-effect` en el selector de etiquetas y en
   `BranchManager` (derivados en el render, sin `eslint-disable`). Evidencia: `npx tsc --noEmit` 0 ·
   `npm run lint` 0 errores (32 warnings preexistentes) · `npm run test:local-db` **148 suites, 1691
-  tests**. Commits: `ec483bb` etiquetas · `f1630f8` movimientos · `027ddbc` control e historial ·
+  tests** y `npm run build` OK. El build destapó un defecto que jest no ve: en `src/app/ventas/page.tsx`
+  el `import Link` quedó **antes de la directiva `'use client'`**, con lo que la página dejaba de compilar
+  aunque sus tests pasaran; se movió debajo de la directiva. Los tests no evalúan esa directiva, así que
+  el build es obligatorio antes de cerrar una unidad de UI. Commits: `ec483bb` etiquetas · `f1630f8` movimientos · `027ddbc` control e historial ·
   `59a70c4` tabla por ancho · `e3bf8e3` sucursales · `8844df3` cierres de caja · `7a43114` auditoría ·
-  `9211ad2` navegación y sidebar compacto. **Sin push, sin PR y sin merge.** Quedan como deuda
+  `9211ad2` navegación y sidebar compacto · `2b4bfb9` cierre del ODD · `d5e` fix de la directiva
+  `'use client'`. **Sin push, sin PR y sin merge.** Quedan como deuda
   `/sucursales/[id]` (sigue con `BrandBand` y vidrio), el test directo de `getCashCloses` y confirmar
   en el navegador del dueño que el desplegable de sucursal abre (en jsdom abre y carga).
 - **L9** — Correcciones de polish del dueño sobre lo entregado (2026-12-08), con capturas. **T20**: la

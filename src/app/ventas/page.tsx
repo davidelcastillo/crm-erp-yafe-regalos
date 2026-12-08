@@ -1,7 +1,7 @@
-import Link from "next/link";
 // src/app/ventas/page.tsx
 'use client';
 
+import Link from "next/link";
 import { getProducts } from '../actions/product';
 import { getSales } from '../actions/sale';
 import { getBranchOptions } from '../actions/branch';
