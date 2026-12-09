@@ -388,14 +388,54 @@ describe("Control de stock: controles anteriores (S14)", () => {
   });
 });
 
-describe("Control de stock: volver al inventario a la vista", () => {
-  it("ofrece el regreso sin tener que abrir el menú ☰", async () => {
+describe("Control de stock: salida de cada vista (S22)", () => {
+  it("el listado ya no repite el regreso al inventario que vive en la cáscara", async () => {
     render(<ControlStockPage />);
     await screen.findByRole("button", { name: "Centro" });
 
-    // El usuario lo reportó escondido en el menú: ahora tiene que estar a la vista.
-    const volver = screen.getByRole("link", { name: /Volver al inventario/ });
-    expect(volver).toHaveAttribute("href", "/inventario");
+    // La navegación de la sección está en el sidebar y en el menú ☰: el botón de
+    // abajo del encabezado duplicaba el destino y el dueño pidió sacarlo (S22).
+    expect(screen.queryByRole("link", { name: /Volver al inventario/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Volver al inventario/ })).not.toBeInTheDocument();
+  });
+
+  it("el conteo vuelve al listado de controles y no al inventario", async () => {
+    await abrirControl();
+
+    expect(screen.queryByRole("link", { name: /Volver al inventario/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Volver a los controles" }));
+
+    // El paso anterior real del conteo es el listado, no la página del inventario.
+    expect(screen.getByRole("heading", { name: "Controles anteriores" })).toBeInTheDocument();
+    expect(screen.queryByText("Centro · control #9")).not.toBeInTheDocument();
+  });
+
+  it("no duplica la salida cuando el control ya se cerró", async () => {
+    mockCerrar.mockResolvedValue({
+      success: true,
+      data: {
+        receipt: {
+          controlId: 9,
+          branchId: 1,
+          branchName: "Centro",
+          branchCode: "CE",
+          closedAt: "2026-01-12T12:00:00.000Z",
+          reason: null,
+          adjustedCount: 0,
+          pendingCount: 0,
+          items: [],
+        },
+      },
+    } as never);
+
+    await abrirControl();
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar control" }));
+    await screen.findByText(/Control cerrado:/);
+
+    // Una sola salida a la vista, aunque el panel de cierre ya no tenga la suya.
+    expect(screen.getAllByRole("button", { name: /Volver/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Volver a los controles" })).toBeInTheDocument();
   });
 });
 

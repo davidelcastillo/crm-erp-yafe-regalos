@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   closeStockControl,
@@ -329,6 +328,15 @@ export default function ControlStockPage() {
 
   const ocupado = iniciando || guardando || cerrando;
 
+  /** Vuelve al listado de controles sin salir de la sección (S22). */
+  const volverAlListado = () => {
+    setControl(null);
+    setReusado(false);
+    setCierre(null);
+    setMotivo("");
+    setError(null);
+  };
+
   const resumen = control
     ? `Control #${control.id} en curso · ${control.branchName}`
     : branchesLoading || anterioresLoading
@@ -344,16 +352,21 @@ export default function ControlStockPage() {
         <p className="mt-1 text-sm text-ink-muted">{resumen}</p>
       </div>
 
-      {/* El regreso estaba sólo en el menú ☰: ahora se ve, con target táctil. */}
-      <Link
-        href="/inventario"
-        className="inline-flex min-h-[44px] w-fit items-center gap-2 rounded-xl px-2 text-sm font-medium text-ink-muted transition-colors touch-manipulation hover:bg-surface-inset"
-      >
-        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-        </svg>
-        Volver al inventario
-      </Link>
+      {/* Navegación de la sección (S22): el sidebar y el menú ☰ ya llevan a
+          Inventario, así que la lista no repite ese regreso. El conteo sí vuelve
+          al listado de controles, que es el paso anterior de su flujo. */}
+      {control && (
+        <button
+          type="button"
+          onClick={volverAlListado}
+          className="inline-flex min-h-[44px] w-fit items-center gap-2 rounded-xl px-2 text-sm font-medium text-ink-muted transition-colors touch-manipulation hover:bg-surface-inset"
+        >
+          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+          Volver a los controles
+        </button>
+      )}
 
       {error && (
         <p role="alert" className="rounded-xl bg-error-surface px-4 py-3 text-sm text-error-ink">
@@ -560,9 +573,6 @@ export default function ControlStockPage() {
                   entrada desde el inventario.
                 </p>
               )}
-              <Link href="/inventario" className="btn btn-secondary mt-3 w-full md:w-auto">
-                Volver al inventario
-              </Link>
             </section>
           )}
 
