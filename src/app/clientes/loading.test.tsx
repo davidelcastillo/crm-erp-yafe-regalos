@@ -1,29 +1,36 @@
 /**
- * @jest-environment jsdom
- *
- * Carga de `/clientes` (S2): la banda de marca tiene que traer la **forma del
- * encabezado** —la píldora de 60 px— y no un bloque vacío de otra medida, para
- * que la página no salte cuando termina la carga. El esqueleto es decorativo.
+ * Carga de `/clientes` (R4): la cáscara real —sidebar cacao, header del celular
+ * con su resumen y la navegación— está desde el primer frame, y abajo van las
+ * formas del buscador y de las tarjetas que van a llegar. Nunca un relleno vacío.
  */
 import { render, screen } from "@testing-library/react";
 import Loading from "./loading";
 
-describe("/clientes — esqueleto de carga", () => {
-  it("la banda de marca trae la píldora del encabezado, decorativa", () => {
-    const { container } = render(<Loading />);
+jest.mock("@/actions/auth", () => ({ logout: jest.fn() }));
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+}));
 
-    const píldora = container.querySelector('[class*="h-[60px]"]');
-    expect(píldora).not.toBeNull();
-    // Decoración: no se anuncia ni se puede tocar.
-    expect(píldora?.closest('[aria-hidden="true"]')).not.toBeNull();
-    expect(container.querySelector(".brand-gradient")).not.toBeNull();
+describe("/clientes — carga con la cáscara puesta", () => {
+  it("la cáscara dibuja el título desde el primer frame", () => {
+    render(<Loading />);
+
+    expect(screen.getAllByRole("heading", { level: 1, name: "Clientes" })[0]).toBeInTheDocument();
   });
 
-  it("mantiene la ruedita y los esqueletos de la lista", () => {
+  it("el resumen dice que está cargando, sin inventar recuentos", () => {
     render(<Loading />);
+
+    expect(screen.getAllByText("Cargando…").length).toBeGreaterThan(0);
+  });
+
+  it("mantiene la ruedita y no trae la herencia de vidrio ni el degradé", () => {
+    const { container } = render(<Loading />);
 
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.getByText("Cargando clientes...")).toBeInTheDocument();
     expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(container.querySelector(".brand-gradient")).toBeNull();
+    expect(container.querySelector("[class*='glass']")).toBeNull();
   });
 });

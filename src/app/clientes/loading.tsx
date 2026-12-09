@@ -1,28 +1,31 @@
+import { AppShell } from "@/components/ui/AppShell";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Spinner } from "@/components/ui/Spinner";
-import { CardSkeleton, Skeleton } from "@/components/ui/Skeleton";
 
 /**
- * Carga de `/clientes`: la banda de marca con la **forma del encabezado** (la
- * píldora de 60 px), la hoja de vidrio y esqueletos con la forma de la lista que
- * va a llegar, igual que `compras/page.tsx` (S2). Sin la píldora la página
- * arrancaba con un bloque vacío de otra altura y saltaba al terminar la carga.
+ * Carga de `/clientes` (R4): la cáscara real —sidebar cacao y header del celular
+ * con su resumen— está desde el primer frame, y abajo van las formas del
+ * encabezado, del buscador y de las tarjetas que van a llegar.
  */
 export default function Loading() {
   return (
-    <div className="min-h-screen bg-surface pb-20">
-      <div className="pb-16 brand-gradient">
-        <div className="px-3 pt-6" aria-hidden="true">
-          <Skeleton className="h-[60px] rounded-2xl" />
-        </div>
+    <AppShell title="Clientes" summary="Cargando…" activeHref="/clientes">
+      <div className="hidden md:block" aria-hidden="true">
+        <Skeleton className="h-[34px] w-[200px] rounded-lg" />
+        <Skeleton className="mt-2 h-[14px] w-[240px] rounded-lg" />
       </div>
-      <div className="glass rounded-t-[2.5rem] -mt-12 px-5 pt-8">
+
+      <section className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
+        <div aria-hidden="true">
+          <Skeleton className="h-11 rounded-xl" />
+        </div>
         <Spinner label="Cargando clientes..." />
-        <div className="mt-6 space-y-4">
-          <CardSkeleton />
-          <CardSkeleton />
-          <CardSkeleton />
+        <div className="mt-6 space-y-4" aria-hidden="true">
+          <Skeleton className="h-[88px] rounded-2xl" />
+          <Skeleton className="h-[88px] rounded-2xl" />
+          <Skeleton className="h-[88px] rounded-2xl" />
         </div>
-      </div>
-    </div>
+      </section>
+    </AppShell>
   );
 }
