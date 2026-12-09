@@ -14,6 +14,7 @@ import { PaymentMethod, computePayment } from "@/lib/utils/payment";
 import { useBranch } from "@/lib/context/BranchContext";
 import { BranchPicker } from "@/components/ui/BranchPicker";
 import { ValueChange } from "@/components/ui/ValueChange";
+import { formatearMonto } from "@/lib/format";
 
 interface AddSaleButtonProps {
   products: SaleProduct[];
@@ -193,7 +194,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
   const getProductDisplay = (item: SaleItem) => {
     if (!item.productId) return "Seleccionar producto...";
     return item.name && item.code
-      ? item.name + " (" + item.code + ") - $" + parseFloat(item.price || "0").toFixed(2)
+      ? item.name + " (" + item.code + ") - " + formatearMonto(parseFloat(item.price || "0"))
       : "Seleccionar producto...";
   };
 
@@ -315,7 +316,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
        const totalItems = validItems.reduce((sum, item) => sum + cantidadDeItem(item), 0);
        await Swal.fire({
          title: "Venta registrada",
-         text: totalItems + " unidades vendidas por $" + calculateTotal().toFixed(2),
+         text: totalItems + " unidades vendidas por " + formatearMonto(calculateTotal()),
          icon: "success",
          confirmButtonColor: "var(--palette-brand-action)",
          confirmButtonText: "Aceptar",
@@ -509,7 +510,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                         <div className="flex justify-between items-center pt-2 border-t border-hairline">
                           <span className="text-sm text-ink-muted">Subtotal</span>
                           <span className="font-medium text-ink tabular-nums">
-                            ${calculateSubtotal(item.price, String(cantidadDeItem(item))).toFixed(2)}
+                            {formatearMonto(calculateSubtotal(item.price, String(cantidadDeItem(item))))}
                           </span>
                         </div>
                       </div>
@@ -620,7 +621,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                           key={`total-${calculateTotal()}`}
                           className="font-medium text-ink tabular-nums"
                         >
-                          ${calculateTotal().toFixed(2)}
+                          {formatearMonto(calculateTotal())}
                         </ValueChange>
                       </div>
                       <div className="flex justify-between items-center">
@@ -629,7 +630,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                           key={`pagado-${calcularPago().amountPaid}`}
                           className="text-ink tabular-nums"
                         >
-                          -${calcularPago().amountPaid.toFixed(2)}
+                          -{formatearMonto(calcularPago().amountPaid)}
                         </ValueChange>
                       </div>
                     </div>
@@ -640,7 +641,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                         key={`saldo-${calcularPago().pendingBalance}`}
                         className="text-surface text-xl font-bold tabular-nums"
                       >
-                        ${calcularPago().pendingBalance.toFixed(2)}
+                        {formatearMonto(calcularPago().pendingBalance)}
                       </ValueChange>
                     </div>
 

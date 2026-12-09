@@ -87,9 +87,9 @@ describe("CashMovementsModal", () => {
     await elegirSucursal();
 
     expect(mockListar).toHaveBeenCalledWith({ branchId: 1 });
-    expect(screen.getByText("$100.00")).toBeInTheDocument();
-    expect(screen.getByText("$40.00")).toBeInTheDocument();
-    expect(screen.getByText("$60.00")).toBeInTheDocument();
+    expect(screen.getByText("$ 100")).toBeInTheDocument();
+    expect(screen.getByText("$ 40")).toBeInTheDocument();
+    expect(screen.getByText("$ 60")).toBeInTheDocument();
   });
 
   it("rotula el medio mixto del libro y no lo ofrece en el formulario", async () => {

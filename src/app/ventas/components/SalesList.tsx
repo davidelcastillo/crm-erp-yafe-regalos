@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Reveal } from "@/components/ui/Reveal";
+import { formatearMonto } from "@/lib/format";
 import { transitions } from "@/lib/motion";
 
 interface SaleItem {
@@ -81,7 +82,7 @@ export function SaleCard({ sale, onExpand, expanded }: SaleCardProps) {
             )}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-2">
-            <span className="text-lg font-bold text-positive">+ ${total.toFixed(2)}</span>
+            <span className="text-lg font-bold text-positive">+ {formatearMonto(total)}</span>
             <span className={`px-2 py-0.5 rounded text-xs font-medium ${paymentMethodColors[paymentMethod] || "bg-surface-strong text-ink"}`}>
               {paymentMethod}
             </span>
@@ -113,17 +114,17 @@ export function SaleCard({ sale, onExpand, expanded }: SaleCardProps) {
               <div key={item.id} className="flex items-center justify-between gap-3 text-sm">
                 <div className="min-w-0">
                   <p className="text-ink font-medium break-words">{item.product.name}</p>
-                  <p className="text-ink-muted text-xs">{item.quantity} x ${item.price.toFixed(2)}</p>
+                  <p className="text-ink-muted text-xs">{item.quantity} x {formatearMonto(item.price)}</p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-ink font-medium">${item.subtotal.toFixed(2)}</p>
+                  <p className="text-ink font-medium">{formatearMonto(item.subtotal)}</p>
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-negative/10 text-negative">-{item.quantity}</span>
                 </div>
               </div>
             ))}
             <div className="pt-3 border-t border-hairline flex justify-between items-center">
               <span className="font-semibold text-ink">Total</span>
-              <span className="font-bold text-positive">+${total.toFixed(2)}</span>
+              <span className="font-bold text-positive">+{formatearMonto(total)}</span>
             </div>
           </div>
           </motion.div>
@@ -153,7 +154,7 @@ export function SalesList({ sales }: SalesListProps) {
             </h2>
             <p className="text-sm text-ink-muted tabular-nums">
               {dia.ventas.length} {dia.ventas.length === 1 ? 'venta' : 'ventas'} ·{' '}
-              <b className="font-semibold text-ink">$ {dia.total.toFixed(2)}</b>
+              <b className="font-semibold text-ink">{formatearMonto(dia.total)}</b>
             </p>
           </div>
           <div className="space-y-4">

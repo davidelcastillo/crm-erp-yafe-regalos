@@ -292,13 +292,13 @@ describe("AddSaleButton: pasos y medios de pago (pedido L30)", () => {
 
     // Fila 1: se elige el producto.
     fireEvent.click(screen.getByRole("button", { name: "mock-select-product" }));
-    expect(screen.getAllByText("Producto A (P1) - $100.00")).toHaveLength(1);
+    expect(screen.getAllByText("Producto A (P1) - $ 100")).toHaveLength(1);
 
     // Se vuelve a abrir el selector de esa misma fila para cambiarlo.
-    fireEvent.click(screen.getByText("Producto A (P1) - $100.00"));
+    fireEvent.click(screen.getByText("Producto A (P1) - $ 100"));
     fireEvent.click(screen.getByRole("button", { name: "mock-select-product" }));
 
-    expect(screen.getAllByText("Producto A (P1) - $100.00")).toHaveLength(1);
+    expect(screen.getAllByText("Producto A (P1) - $ 100")).toHaveLength(1);
   });
 
   // Mismo bug, otra causa: las filas nuevas se identificaban con Date.now(), así
@@ -485,7 +485,7 @@ describe("AddSaleButton — prendas con talles", () => {
     });
 
     // El subtotal suma las combinaciones: 3 unidades × $100 (subtotal y total).
-    expect(screen.getAllByText("$300.00").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("$ 300").length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(screen.getByRole("button", { name: "Registrar Venta" }));
 

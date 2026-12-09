@@ -94,9 +94,9 @@ describe("CashCloseModal", () => {
 
     // El efectivo y la transferencia aparecen dos veces a propósito: en el detalle
     // del corte y otra vez en el panel de «A retirar», que es lo que se lleva.
-    expect(await screen.findAllByText("$1200.00")).toHaveLength(2);
-    expect(screen.getAllByText("$350.00")).toHaveLength(2);
-    expect(screen.getByText("$1550.00")).toBeInTheDocument();
+    expect(await screen.findAllByText("$ 1.200")).toHaveLength(2);
+    expect(screen.getAllByText("$ 350")).toHaveLength(2);
+    expect(screen.getByText("$ 1.550")).toBeInTheDocument();
     expect(screen.queryByText(/Mixto/)).not.toBeInTheDocument();
   });
 
@@ -107,10 +107,10 @@ describe("CashCloseModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     expect(
-      await screen.findByText("Ventas $1000.00 + ingresos $250.00 − egresos $50.00")
+      await screen.findByText("Ventas $ 1.000 + ingresos $ 250 − egresos $ 50")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Ventas $400.00 + ingresos $0.00 − egresos $50.00")
+      screen.getByText("Ventas $ 400 + ingresos $ 0 − egresos $ 50")
     ).toBeInTheDocument();
     // El total del corte ya no es solo de ventas: incluye los movimientos.
     expect(screen.getByText("Total del corte")).toBeInTheDocument();
@@ -139,11 +139,12 @@ describe("CashCloseModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     expect(
-      await screen.findByText("Ventas $100.00 + ingresos $40.00 − egresos $215.00")
+      await screen.findByText("Ventas $ 100 + ingresos $ 40 − egresos $ 215")
     ).toBeInTheDocument();
-    // El menos va adelante del símbolo, y el negativo no se recorta a 0: aparece
-    // en el detalle, en el total del corte y en el número grande de «A retirar».
-    expect(screen.getAllByText("-$75.00")).toHaveLength(3);
+    // El signo lo resuelve el formateador en es-AR (`$ -75`), y el negativo no se
+    // recorta a 0: aparece en el detalle, en el total del corte y en el número
+    // grande de «A retirar».
+    expect(screen.getAllByText("$ -75")).toHaveLength(3);
   });
 
   it("cierra la caja con la sucursal y el email del usuario, y avisa al listado", async () => {
@@ -218,7 +219,7 @@ describe("CashCloseModal — layout de escritorio", () => {
   const abrirResumen = async () => {
     fireEvent.click(screen.getByRole("button", { name: "Principal" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    return await screen.findByText("$1550.00");
+    return await screen.findByText("$ 1.550");
   };
 
   it("deja una sola columna en celular y abre dos columnas desde `md`", async () => {

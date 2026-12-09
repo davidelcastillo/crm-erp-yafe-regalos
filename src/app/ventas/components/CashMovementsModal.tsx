@@ -5,6 +5,7 @@ import Swal from "sweetalert2";
 import { getCashMovements, registerCashMovement } from "@/app/actions/cash";
 import { getUser } from "@/actions/auth";
 import { toLocalDateKey } from "@/lib/dates";
+import { formatearMonto } from "@/lib/format";
 import { BranchPicker } from "@/components/ui/BranchPicker";
 
 /**
@@ -55,8 +56,6 @@ const TIPOS: Array<{ value: Tipo; label: string; ayuda: string }> = [
   { value: "INGRESO", label: "Ingreso", ayuda: "Entra plata a la caja" },
   { value: "EGRESO", label: "Egreso", ayuda: "Sale plata de la caja" },
 ];
-
-const plata = (monto: number) => `$${monto.toFixed(2)}`;
 
 export const CashMovementsModal = ({
   open,
@@ -149,7 +148,7 @@ export const CashMovementsModal = ({
     if (result.success) {
       await Swal.fire({
         title: tipo === "INGRESO" ? "Ingreso registrado" : "Egreso registrado",
-        text: `${plata(monto)} en la caja de la sucursal`,
+        text: `${formatearMonto(monto)} en la caja de la sucursal`,
         icon: "success",
         confirmButtonColor: "var(--palette-brand-action)",
       });
@@ -339,13 +338,13 @@ export const CashMovementsModal = ({
                 <div className="flex items-baseline justify-between gap-4">
                   <dt className="text-sm text-ink-body">Ingresos</dt>
                   <dd className="text-sm font-semibold text-positive tabular-nums">
-                    {plata(totales.ingresos)}
+                    {formatearMonto(totales.ingresos)}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4">
                   <dt className="text-sm text-ink-body">Egresos</dt>
                   <dd className="text-sm font-semibold text-error tabular-nums">
-                    {plata(totales.egresos)}
+                    {formatearMonto(totales.egresos)}
                   </dd>
                 </div>
               </dl>
@@ -353,7 +352,7 @@ export const CashMovementsModal = ({
               <div className="mt-3 flex items-baseline justify-between gap-4 border-t border-hairline pt-3">
                 <span className="text-sm font-medium text-ink">Saldo</span>
                 <span className="text-sm font-semibold text-ink tabular-nums">
-                  {plata(totales.balance)}
+                  {formatearMonto(totales.balance)}
                 </span>
               </div>
 
@@ -388,7 +387,7 @@ export const CashMovementsModal = ({
                       }`}
                     >
                       {m.type === "INGRESO" ? "+" : "-"}
-                      {plata(m.amount)}
+                      {formatearMonto(m.amount)}
                     </span>
                   </li>
                 ))}

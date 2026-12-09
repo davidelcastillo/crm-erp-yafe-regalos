@@ -17,6 +17,7 @@ import { BranchSelector } from '@/components/ui/BranchSelector';
 import { AppShell, CLASE_MENU } from '@/components/ui/AppShell';
 import { useBranch } from '@/lib/context/BranchContext';
 import { useReloadKey } from '@/lib/hooks/useReloadKey';
+import { formatearNumero } from '@/lib/format';
 import { useEffect, useState } from 'react';
 
 /** Paso del acceso único a la caja (S4): el menú o ya una de sus acciones. */
@@ -156,7 +157,7 @@ export default function VentasPage() {
   };
 
   // Resumen honesto de la barra cacao: el total que devolvió la consulta.
-  const resumen = `${total} ${total === 1 ? 'venta registrada' : 'ventas registradas'}`;
+  const resumen = `${formatearNumero(total)} ${total === 1 ? 'venta registrada' : 'ventas registradas'}`;
 
   // Las props de la cáscara son las mismas en carga y en cargado (S4): lo único
   // que cambia es el resumen, para no mostrar «0 ventas» mientras se pide.

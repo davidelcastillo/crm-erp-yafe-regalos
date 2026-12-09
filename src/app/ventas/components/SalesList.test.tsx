@@ -75,8 +75,8 @@ describe("SalesList: divisor por día (S7)", () => {
       .getAllByRole("heading", { level: 2 })
       .map((titulo) => titulo.textContent);
     expect(dias).toEqual(["Viernes 4 de diciembre", "Jueves 3 de diciembre"]);
-    expect(resumenDe(2)).toHaveTextContent("22500.00");
-    expect(resumenDe(1)).toHaveTextContent("900.00");
+    expect(resumenDe(2)).toHaveTextContent("$ 22.500");
+    expect(resumenDe(1)).toHaveTextContent("$ 900");
   });
 
   it("abre el detalle sobre crema, no sobre el blanco de la tarjeta", () => {
