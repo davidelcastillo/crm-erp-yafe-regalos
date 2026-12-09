@@ -244,13 +244,13 @@ describe("CashMovementsModal — layout de escritorio", () => {
     const registro = screen
       .getByRole("button", { name: "Registrar ingreso" })
       .closest("form");
-    expect(registro).toHaveClass("rounded-2xl", "border-hairline", "bg-surface-soft", "p-4");
+    expect(registro).toHaveClass("rounded-2xl", "border-hairline", "bg-surface-strong", "p-4");
 
     const libro = screen.getByText(/Últimos movimientos de Principal/).closest("section");
     expect(libro).toHaveClass(
       "rounded-2xl",
       "border-hairline",
-      "bg-surface-soft",
+      "bg-surface-strong",
       "p-4",
       "md:mt-0"
     );
@@ -267,6 +267,20 @@ describe("CashMovementsModal — layout de escritorio", () => {
       "w-full",
       "md:w-auto"
     );
+  });
+
+  // S8: velo suave de 2 px y el saldo del libro en el amarillo del sistema.
+  it("el fondo es el velo suave y el saldo va en el amarillo del kit", async () => {
+    renderModal();
+    await elegirSucursal();
+
+    expect(screen.getByRole("dialog")).toHaveClass("backdrop-blur-[2px]");
+    expect(screen.getByRole("dialog")).not.toHaveClass("backdrop-blur-md");
+
+    const saldo = screen.getByText("Saldo").closest(".bg-warning-surface");
+    expect(saldo).not.toBeNull();
+    expect(saldo).toHaveClass("bg-warning-surface");
+    expect(screen.getByText("$ 60")).toHaveClass("text-warning");
   });
 
   it("con la sucursal fijada desde el paso previo no vuelve a pedirla", async () => {

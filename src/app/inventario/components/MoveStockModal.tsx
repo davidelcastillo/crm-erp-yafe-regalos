@@ -295,26 +295,27 @@ export const MoveStockModal = ({
 
   return (
     <div
-      className="fixed inset-0 bg-scrim backdrop-blur-md z-[60] flex items-center justify-center"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="move-stock-title"
     >
+      {/* Cáscara del kit: blanco, radio de modal y velo suave de 2 px. */}
       <div
-        className="bg-surface w-full max-w-xl md:max-w-3xl rounded-2xl p-6 animate-scale-in max-h-[90vh] md:max-h-[85vh] overflow-y-auto"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[22px] bg-surface p-6 shadow-[0_24px_48px_-16px_rgba(74,44,42,0.45)] animate-scale-in md:max-h-[85vh] md:max-w-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-4">
+        <div className="mb-4 flex items-center justify-between">
           <h2
             id="move-stock-title"
-            className="text-xl font-semibold text-ink"
+            className="font-display text-2xl italic leading-tight text-ink"
           >
             Mover Stock
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="btn btn-icon btn-round hover:bg-surface-strong"
+            className="btn btn-icon btn-round text-ink-muted hover:bg-surface-inset"
             aria-label="Cerrar"
           >
             <svg
@@ -388,7 +389,7 @@ export const MoveStockModal = ({
                   onChange={(e) => setBusqueda(e.target.value)}
                   placeholder="Buscar por nombre o código"
                   aria-label="Buscar producto"
-                  className="mb-3 min-h-[48px] w-full rounded-xl border border-hairline px-3 py-3 text-sm outline-none transition-all focus:border-accent focus:ring-2 focus:ring-accent/30 touch-manipulation"
+                  className="mb-3 min-h-[48px] w-full rounded-xl border border-border-gray px-3 py-3 text-base outline-none transition-all focus:border-accent focus:ring-2 focus:ring-accent/30 touch-manipulation"
                 />
 
                 <div className="flex justify-center mb-3">
@@ -410,7 +411,7 @@ export const MoveStockModal = ({
                       return (
                       <div
                         key={p.id}
-                        className="p-3 rounded-xl hover:bg-surface-soft transition-colors"
+                        className="rounded-xl p-3 transition-colors hover:bg-surface-inset"
                       >
                         <div className="flex items-center gap-3 min-h-[44px]">
                           <input
@@ -448,7 +449,7 @@ export const MoveStockModal = ({
                               }
                               disabled={!selectedIds.includes(p.id) || pending}
                               aria-label={`Cantidad ${p.name}`}
-                              className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
+                              className="w-20 rounded-xl border border-border-gray px-3 py-3 text-base tabular-nums text-right outline-none transition-all focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-40 disabled:cursor-not-allowed"
                             />
                           )}
                         </div>
@@ -482,7 +483,7 @@ export const MoveStockModal = ({
                                   }
                                   disabled={!selectedIds.includes(p.id) || pending}
                                   aria-label={`Cantidad ${nombreCombo(c)} de ${p.name}`}
-                                  className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
+                                  className="w-20 rounded-xl border border-border-gray px-3 py-3 text-base tabular-nums text-right outline-none transition-all focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-40 disabled:cursor-not-allowed"
                                 />
                               </div>
                             ))}
@@ -495,8 +496,8 @@ export const MoveStockModal = ({
                 )}
               </section>
 
-              <section className="mt-4 rounded-2xl border border-hairline bg-surface-soft p-4 md:sticky md:top-4">
-                <h3 className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+              <section className="mt-4 rounded-2xl border border-hairline bg-surface-strong p-4 md:sticky md:top-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[.12em] text-ink-muted">
                   Resumen
                 </h3>
                 <p className="mt-2 text-sm text-ink-body tabular-nums">
@@ -524,11 +525,12 @@ export const MoveStockModal = ({
                   </ul>
                 )}
 
-                <div className="mt-3 flex items-baseline justify-between gap-4 border-t border-hairline pt-3">
-                  <span className="text-sm font-medium text-ink">
+                {/* El resumen en el amarillo del kit (S8). */}
+                <div className="mt-3 flex items-baseline justify-between gap-4 rounded-xl bg-warning-surface px-3 py-2">
+                  <span className="text-sm font-semibold text-warning">
                     Unidades a mover
                   </span>
-                  <span className="text-2xl font-bold text-ink tabular-nums">
+                  <span className="font-display text-2xl tabular-nums text-warning">
                     {summary.total}
                   </span>
                 </div>

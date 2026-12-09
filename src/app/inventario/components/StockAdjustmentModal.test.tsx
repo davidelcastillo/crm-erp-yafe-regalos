@@ -379,3 +379,19 @@ describe("StockAdjustmentModal — prendas con talles", () => {
     expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
   });
 });
+
+// S8: el modal adopta la cáscara del kit —velo suave de 2 px, nada de vidrio— y el
+// resumen de unidades va en el amarillo del sistema.
+describe("StockAdjustmentModal — estilo del kit", () => {
+  it("usa el velo suave de 2 px y el resumen en el amarillo", async () => {
+    renderModal();
+    await irAlPaso2("Entrada");
+
+    expect(screen.getByRole("dialog")).toHaveClass("backdrop-blur-[2px]");
+    expect(screen.getByRole("dialog")).not.toHaveClass("backdrop-blur-md");
+
+    const resumen = screen.getByText("Unidades").closest(".bg-warning-surface");
+    expect(resumen).not.toBeNull();
+    expect(resumen).toHaveClass("bg-warning-surface");
+  });
+});

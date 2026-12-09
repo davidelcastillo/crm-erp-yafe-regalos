@@ -244,7 +244,7 @@ describe("CashCloseModal — layout de escritorio", () => {
     const cerrar = screen.getByRole("button", { name: "Cerrar caja" });
     const tarjeta = cerrar.closest('[class*="rounded-2xl"]');
     expect(tarjeta).not.toBeNull();
-    expect(tarjeta).toHaveClass("rounded-2xl", "border-hairline", "bg-surface-soft", "p-4");
+    expect(tarjeta).toHaveClass("rounded-2xl", "border-hairline", "bg-surface-strong", "p-4");
     // El número que importa va en su propio panel, con la acción.
     expect(tarjeta).toHaveTextContent("A retirar");
     expect(tarjeta).toHaveTextContent("Efectivo del período");
@@ -260,5 +260,20 @@ describe("CashCloseModal — layout de escritorio", () => {
       "w-full",
       "md:w-auto"
     );
+  });
+
+  // S8: los modales adoptan la cáscara del kit —velo suave de 2 px— y el resumen
+  // de montos va en el amarillo del sistema (`bg-warning-surface`/`text-warning`).
+  it("el fondo es el velo suave y el total del corte va en el amarillo del kit", async () => {
+    renderModal();
+    await abrirResumen();
+
+    expect(screen.getByRole("dialog")).toHaveClass("backdrop-blur-[2px]");
+    expect(screen.getByRole("dialog")).not.toHaveClass("backdrop-blur-md");
+
+    const total = screen.getByText("Total del corte").closest(".bg-warning-surface");
+    expect(total).not.toBeNull();
+    expect(total).toHaveClass("bg-warning-surface");
+    expect(screen.getByText("$ 1.550")).toHaveClass("text-warning");
   });
 });
