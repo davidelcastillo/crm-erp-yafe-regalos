@@ -121,7 +121,7 @@ export default function CierresDeCajaPage() {
         <button
           type="button"
           onClick={() => setNuevoCierre(true)}
-          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-light-surface transition-colors touch-manipulation hover:brightness-110 md:w-auto"
+          className="hidden min-h-[44px] items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-light-surface transition-colors touch-manipulation hover:brightness-110 md:inline-flex"
         >
           <svg className="h-[18px] w-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 11h12v9H6z M8 11V8a4 4 0 0 1 8 0v3" />
