@@ -10,14 +10,9 @@ import {
   type InventorySortOption,
 } from "./components/InventoryFilters";
 import { getCategoriaPrendaOptions } from "../actions/prendaTaxonomy";
-import { MoveStockModal } from "./components/MoveStockModal";
-import { StockAdjustmentModal } from "./components/StockAdjustmentModal";
-import { ExportWizard } from "./components/ExportWizard";
-import { LabelSelector } from "@/components/ui/LabelSelector";
 import { MovementsModal } from "@/components/ui/MovementsModal";
 import { BranchFilterDropdown } from "@/components/ui/BranchFilterDropdown";
 import { OptionsMenuModal, type MenuOption } from "@/components/ui/OptionsMenuModal";
-import { ActionCard } from "@/components/ui/ActionCard";
 import { Spinner } from "@/components/ui/Spinner";
 import { CardSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { AddProductButton } from "../productos/components/AddProductButton";
@@ -26,7 +21,6 @@ import { BulkProductForm } from "../productos/components/BulkProductForm";
 import { PrendaForm } from "./components/PrendaForm";
 import { AppShell, CLASE_MENU } from "@/components/ui/AppShell";
 import Link from "next/link";
-import { useRouter } from 'next/navigation';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useReloadKey } from '@/lib/hooks/useReloadKey';
 import { sumStock, type StockSource } from '@/lib/inventory-stock';
@@ -48,18 +42,6 @@ type InventoryProduct = Product & {
   } | null;
 };
 
-/** Paso del acceso único al stock (S4): el menú o ya una de sus acciones. */
-type StockStep = 'menu' | 'mover' | 'ajuste';
-/** Paso del acceso único a impresión: el menú o ya una de sus acciones. */
-type PrintStep = 'menu' | 'exportar' | 'etiquetas';
-
-/** Opciones del paso 1 del stock; «control» navega a su página. */
-const OPCIONES_STOCK: MenuOption[] = [
-  { id: 'mover', label: 'Mover stock', hint: 'Entre dos sucursales' },
-  { id: 'ajuste', label: 'Entrada / Salida', hint: 'Corregir el stock por lote' },
-  { id: 'control', label: 'Control de stock', hint: 'Contar y ajustar contra el sistema' },
-];
-
 /** Paso previo del alta (S5): un producto, varios o una prenda en el mismo modal. */
 type AltaStep = 'menu' | 'unico' | 'masivo' | 'prenda';
 
@@ -68,12 +50,6 @@ const OPCIONES_ALTA: MenuOption[] = [
   { id: 'unico', label: 'Un producto', hint: 'Alta de a uno, con descripción' },
   { id: 'masivo', label: 'Varios productos', hint: 'Hasta 50 en una sola carga' },
   { id: 'prenda', label: 'Prenda', hint: 'Ropa second hand o nueva' },
-];
-
-/** Opciones del paso 1 de impresión; los ids son los modales de abajo. */
-const OPCIONES_IMPRIMIR: MenuOption[] = [
-  { id: 'exportar', label: 'Exportar lista', hint: 'PDF o Excel de la sucursal' },
-  { id: 'etiquetas', label: 'Etiquetas de precio', hint: 'Etiquetas para imprimir' },
 ];
 
 /**
@@ -88,8 +64,8 @@ const resumenDeCatalogo = (stats: InventoryStats) =>
   `${stats.total} productos · ${stats.lowStock} con stock bajo · ${stats.totalUnits} unidades`;
 
 /**
- * Carga: las formas de la fila del encabezado, la banda y la hoja blanca, con
- * las medidas de la lista que va a llegar, para que nada salte al terminar
+ * Carga: las formas de la fila del encabezado y la hoja blanca, con las
+ * medidas de la lista que va a llegar, para que nada salte al terminar
  * (S2). Va adentro de la misma cáscara que el estado cargado, así el sidebar y
  * el submenú están desde el primer frame (S3); la barra cacao del celular la
  * pinta la cáscara con el resumen «Cargando…», y la separación entre bloques la
@@ -130,20 +106,15 @@ export default function InventarioPage() {
   const [selectedProductForMovements, setSelectedProductForMovements] = useState<Product | null>(null);
   const [branchId, setBranchId] = useState<number | null>(null);
 
-  // Phase 3: branch + category filters and Move Stock modal
+  // Phase 3: opciones de sucursal y categoría para la fila de filtros.
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   // Las prendas se catalogan con `CategoriaPrenda`, no con `Category`: el
   // selector de categoría junta las dos listas y las compara por nombre.
   const [prendaCategories, setPrendaCategories] = useState<CategoryOption[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  // Un solo acceso por tema (S4): el menú de pasos y, adentro, el modal de siempre.
-  const [stockStep, setStockStep] = useState<StockStep | null>(null);
-  const [printStep, setPrintStep] = useState<PrintStep | null>(null);
   // Un solo acceso al alta (S5): el paso previo elige un producto o varios.
   const [altaStep, setAltaStep] = useState<AltaStep | null>(null);
-
-  const router = useRouter();
 
   // Task 4.6: unified search that drives the in-memory filter of the loaded
   // catalog (M3: antes cada término disparaba una consulta al servidor).
@@ -306,16 +277,6 @@ export default function InventarioPage() {
     }
   };
 
-  // Paso 1 → paso 2: «control» no tiene modal propio, navega a su página.
-  const handleStockPick = (id: string) => {
-    if (id === 'control') {
-      setStockStep(null);
-      router.push('/inventario/control');
-      return;
-    }
-    setStockStep(id as StockStep);
-  };
-
   // Las props de la cáscara son las mismas en carga y en cargado (S4): lo único
   // que cambia es el resumen, para no mostrar recuentos en cero mientras se pide.
   const shellProps = {
@@ -324,16 +285,6 @@ export default function InventarioPage() {
     activeHref: "/inventario",
     sectionActions: {
       "/inventario": [
-        {
-          label: "Stock",
-          icon: "M7 16V4m0 0L4 7m3-3l3 3M17 8v12m0 0l3-3m-3 3l-3-3",
-          onClick: () => setStockStep('menu'),
-        },
-        {
-          label: "Imprimir",
-          icon: "M7 7h.01M3 5.5A2.5 2.5 0 015.5 3h4.379a2 2 0 011.414.586l8.621 8.621a2 2 0 010 2.828l-4.879 4.879a2 2 0 01-2.828 0L3.586 11.293A2 2 0 013 9.879V5.5z",
-          onClick: () => setPrintStep('menu'),
-        },
         {
           label: "Inactivos",
           icon: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14",
@@ -433,36 +384,6 @@ export default function InventarioPage() {
         </div>
       </div>
 
-      {/* Acciones de la página en celular: dos accesos, un tema cada uno, ahora
-          con el relleno de la paleta para comparar (Stock en cacao, Imprimir en
-          frutilla). En escritorio viven en la barra cacao lateral. */}
-      <div className="md:hidden" role="group" aria-label="Acciones de la página">
-        <div className="grid grid-cols-2 gap-3">
-          <ActionCard
-            label="Stock"
-            hint="Mover, entrada/salida y control"
-            tone="cacao"
-            onClick={() => setStockStep('menu')}
-            icon={
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L4 7m3-3l3 3M17 8v12m0 0l3-3m-3 3l-3-3" />
-              </svg>
-            }
-          />
-          <ActionCard
-            label="Imprimir"
-            hint="Lista y etiquetas"
-            tone="frutilla"
-            onClick={() => setPrintStep('menu')}
-            icon={
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M3 5.5A2.5 2.5 0 015.5 3h4.379a2 2 0 011.414.586l8.621 8.621a2 2 0 010 2.828l-4.879 4.879a2 2 0 01-2.828 0L3.586 11.293A2 2 0 013 9.879V5.5z" />
-              </svg>
-            }
-          />
-        </div>
-      </div>
-
       {/* Panel del kit: superficie blanca, borde de 1 px y radio de 18 px. */}
       <section data-inventario-panel className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
 
@@ -501,29 +422,6 @@ export default function InventarioPage() {
 
       </section>
 
-      {/* Paso 1 de los dos accesos (S4): acá se elige qué se va a hacer. */}
-      <OptionsMenuModal
-        open={stockStep === 'menu'}
-        title="Stock"
-        options={OPCIONES_STOCK}
-        onClose={() => setStockStep(null)}
-        onPick={handleStockPick}
-      />
-      <OptionsMenuModal
-        open={printStep === 'menu'}
-        title="Imprimir"
-        options={OPCIONES_IMPRIMIR}
-        onClose={() => setPrintStep(null)}
-        onPick={(id) => setPrintStep(id as PrintStep)}
-      />
-
-      {/* Wizard de etiquetas de precio (S3/S6) */}
-      <LabelSelector
-        isOpen={printStep === 'etiquetas'}
-        onClose={() => setPrintStep(null)}
-        branches={branches}
-      />
-      
       {/* Movements Modal */}
       {selectedProductForMovements && (
         <MovementsModal
@@ -534,37 +432,6 @@ export default function InventarioPage() {
             setMovementsModalOpen(false);
             setSelectedProductForMovements(null);
           }}
-        />
-      )}
-
-      {/* Move Stock Modal (Phase 3) */}
-      {stockStep === 'mover' && (
-        <MoveStockModal
-          open
-          onClose={() => setStockStep(null)}
-          productId={0}
-          branches={branches}
-          onConfirm={bumpReloadKey}
-        />
-      )}
-
-      {/* Entrada/salida de stock por lote: la forma auditable de corregir
-          stock (hermana de Mover Stock, que mueve entre dos sucursales). */}
-      {stockStep === 'ajuste' && (
-        <StockAdjustmentModal
-          open
-          onClose={() => setStockStep(null)}
-          branches={branches}
-          onConfirm={bumpReloadKey}
-        />
-      )}
-
-      {/* Export Wizard (Phase 3.5) */}
-      {printStep === 'exportar' && (
-        <ExportWizard
-          open
-          onClose={() => setPrintStep(null)}
-          branches={branches}
         />
       )}
 
