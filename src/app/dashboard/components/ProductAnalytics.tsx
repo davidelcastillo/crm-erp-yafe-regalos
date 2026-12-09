@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Product } from "@prisma/client";
 import { getProductAnalytics } from "../../actions/dashboard";
 import { Spinner } from "@/components/ui/Spinner";
+import { formatearMonto } from "@/lib/format";
 
 interface ProductAnalyticsProps {
   products: Product[];
@@ -63,18 +64,11 @@ export function ProductAnalytics({ products }: ProductAnalyticsProps) {
     setLoading(false);
   };
 
-  const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat("es-AR", {
-      style: "currency",
-      currency: "ARS",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(value);
-  };
+  const formatCurrency = formatearMonto;
 
   return (
-    <div className="glass rounded-2xl border border-hairline-soft p-4">
-      <h2 className="text-lg font-semibold text-ink mb-4">
+    <div className="min-w-0 rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
+      <h2 className="mb-4 truncate font-display text-xl italic text-ink">
         Análisis por Producto
       </h2>
 
@@ -154,7 +148,7 @@ export function ProductAnalytics({ products }: ProductAnalyticsProps) {
       ) : analytics ? (
         <div className="space-y-4">
           {/* Purchase Stats */}
-          <div className="p-3 bg-surface-soft rounded-lg">
+          <div className="rounded-xl bg-surface-inset p-3">
             <h3 className="text-sm font-medium text-ink-muted mb-2">Compras</h3>
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div>
@@ -173,7 +167,7 @@ export function ProductAnalytics({ products }: ProductAnalyticsProps) {
           </div>
 
           {/* Sale Stats */}
-          <div className="p-3 bg-surface-soft rounded-lg">
+          <div className="rounded-xl bg-surface-inset p-3">
             <h3 className="text-sm font-medium text-ink-muted mb-2">Ventas</h3>
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div>
@@ -193,13 +187,13 @@ export function ProductAnalytics({ products }: ProductAnalyticsProps) {
 
           {/* Profit */}
           <div
-            className={`p-4 rounded-lg ${
+            className={`rounded-xl p-4 ${
               analytics.profit >= 0 ? "bg-positive/10" : "bg-negative/10"
             }`}
           >
             <div className="text-sm text-ink-muted">Rentabilidad del Producto</div>
             <div
-              className={`text-2xl font-bold ${
+              className={`font-display text-[28px] leading-none tabular-nums ${
                 analytics.profit >= 0 ? "text-positive" : "text-danger"
               }`}
             >

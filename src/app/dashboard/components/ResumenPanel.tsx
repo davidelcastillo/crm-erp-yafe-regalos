@@ -4,18 +4,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Reveal } from "@/components/ui/Reveal";
 import { ValueChange } from "@/components/ui/ValueChange";
+import { formatearMonto, formatearNumero } from "@/lib/format";
 import { toLocalDateKey, toShortLabel } from "@/lib/dates";
 
 /**
- * Las secciones de `panel.html` que se alimentan de `getResumenPanel`: los cuatro
- * KPIs, ventas por canal y últimas ventas arriba, reservas por cobrar y para
- * enviar abajo, y el top de estilos del período.
- *
- * El número se escribe acá y no con `style: "currency"`: el formateador de moneda
- * de `es-AR` pega un espacio duro que rompe los rótulos y los tests.
+ * Las secciones de `dashboard.html` que se alimentan de `getResumenPanel`: los
+ * cuatro KPIs, ventas por canal y últimas ventas arriba, reservas por cobrar y
+ * para enviar abajo, y el top de estilos del período.
  */
-const plata = (monto: number) =>
-  `$ ${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(monto)}`;
 
 export type ResumenPanelData = {
   ventas: { monto: number; unidades: number; cantidad: number };
@@ -49,7 +45,8 @@ export type ResumenPanelData = {
   }[];
 };
 
-/** La tarjeta del mockup: superficie, borde hairline, radio 18 y 20 de aire. */
+/** La tarjeta del kit: superficie, borde hairline, radio 18, título en serif
+ *  itálica y el enlace subrayado del archivo (`Ver ventas`). */
 const Panel = ({
   title,
   action,
@@ -59,11 +56,14 @@ const Panel = ({
   action?: { href: string; label: string };
   children: ReactNode;
 }) => (
-  <section className="min-w-0 rounded-[18px] border border-hairline bg-surface p-5">
+  <section className="min-w-0 rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
     <div className="mb-3 flex items-center justify-between gap-2">
-      <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
+      <h2 className="truncate font-display text-xl italic text-ink">{title}</h2>
       {action && (
-        <Link href={action.href} className="shrink-0 text-sm font-semibold text-accent">
+        <Link
+          href={action.href}
+          className="shrink-0 text-sm font-semibold text-ink underline underline-offset-4 hover:text-accent"
+        >
           {action.label}
         </Link>
       )}
@@ -130,15 +130,15 @@ const Kpi = ({
   detalle: string;
   rojo?: boolean;
 }) => (
-  <div className="min-w-0 rounded-[18px] border border-hairline bg-surface p-4">
-    <span className="block text-[13px] text-ink-muted">{label}</span>
+  <div className="min-w-0 rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
+    <span className="block truncate text-[13px] text-ink-muted">{label}</span>
     <ValueChange
       key={valor}
-      className={`block py-1.5 text-2xl font-semibold sm:text-3xl ${rojo ? "text-accent" : "text-ink"}`}
+      className={`mt-1.5 block truncate font-display text-[28px] leading-none tabular-nums md:text-[34px] ${rojo ? "text-accent" : "text-ink"}`}
     >
       {valor}
     </ValueChange>
-    <small className="block text-xs text-ink-muted">{detalle}</small>
+    <small className="mt-1.5 block truncate text-xs text-ink-muted">{detalle}</small>
   </div>
 );
 
@@ -178,18 +178,18 @@ export function ResumenPanel({ data }: { data: ResumenPanelData | null }) {
   const kpis = [
     {
       label: "Ventas del período",
-      valor: plata(resumen.ventas.monto),
+      valor: formatearMonto(resumen.ventas.monto),
       detalle: plural(resumen.ventas.cantidad, "venta", "ventas"),
     },
     {
       label: "Gastos del período",
-      valor: plata(resumen.gastos),
+      valor: formatearMonto(resumen.gastos),
       detalle: "compras y caja",
       rojo: true,
     },
     {
       label: "Reservas sin cobrar",
-      valor: String(resumen.reservas.cantidad),
+      valor: formatearNumero(resumen.reservas.cantidad),
       detalle:
         resumen.reservas.vencenHoy === 0
           ? "Ninguna vence hoy"
@@ -198,7 +198,7 @@ export function ResumenPanel({ data }: { data: ResumenPanelData | null }) {
     },
     {
       label: "Pedidos para enviar",
-      valor: String(resumen.paraEnviar.cantidad),
+      valor: formatearNumero(resumen.paraEnviar.cantidad),
       detalle: plural(resumen.paraEnviar.salenHoy, "sale hoy", "salen hoy"),
       rojo: true,
     },
@@ -208,7 +208,7 @@ export function ResumenPanel({ data }: { data: ResumenPanelData | null }) {
 
   return (
     <div className="flex flex-col gap-3 md:gap-5">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:gap-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
         {kpis.map((kpi, index) => (
           <Reveal key={kpi.label} index={index}>
             <Kpi {...kpi} />
@@ -244,7 +244,7 @@ export function ResumenPanel({ data }: { data: ResumenPanelData | null }) {
                   <span className="shrink-0 rounded-full bg-surface-strong px-2.5 py-1 text-xs font-semibold text-ink-muted">
                     {venta.canal}
                   </span>
-                  <b className="shrink-0 text-sm text-ink">{plata(venta.monto)}</b>
+                  <b className="shrink-0 text-sm text-ink tabular-nums">{formatearMonto(venta.monto)}</b>
                 </Fila>
               ))}
             </ul>
@@ -264,7 +264,7 @@ export function ResumenPanel({ data }: { data: ResumenPanelData | null }) {
                   titulo={reserva.cliente}
                   detalle={`${reserva.prenda} · ${vencimiento(reserva.venceEl)}`}
                 >
-                  <b className="shrink-0 text-sm text-ink">{plata(reserva.saldo)}</b>
+                  <b className="shrink-0 text-sm text-ink tabular-nums">{formatearMonto(reserva.saldo)}</b>
                 </Fila>
               ))}
             </ul>
@@ -303,7 +303,7 @@ export function ResumenPanel({ data }: { data: ResumenPanelData | null }) {
               <Barra
                 key={estilo.estilo}
                 label={estilo.estilo}
-                valor={plata(estilo.total)}
+                valor={formatearMonto(estilo.total)}
                 porcentaje={topEstilo > 0 ? (estilo.total / topEstilo) * 100 : 0}
               />
             ))}

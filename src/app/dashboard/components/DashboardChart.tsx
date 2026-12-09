@@ -12,6 +12,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { toShortLabel } from "@/lib/dates";
+import { formatearMonto } from "@/lib/format";
 
 interface DayData {
   date: string;
@@ -30,14 +31,22 @@ export function toChartPoints(data: DayData[]) {
   return data.map((d) => ({ ...d, date: toShortLabel(d.date) }));
 }
 
+// Panel del kit: blanco, borde hairline y radio 18, igual que las tarjetas del
+// resumen. El gráfico no cambia: mismos datos, mismo eje.
+const CLASE_PANEL = 'min-w-0 rounded-[18px] border border-hairline bg-surface p-4 md:p-5';
+
 export function DashboardChart({ data, rangeLabel }: DashboardChartProps) {
+  const titulo = (
+    <h2 className="mb-4 font-display text-xl italic text-ink break-words">
+      Ingresos vs Egresos ({rangeLabel})
+    </h2>
+  );
+
   if (!data || data.length === 0) {
     return (
-      <div className="glass rounded-2xl border border-hairline-soft p-4">
-        <h2 className="text-lg font-semibold text-ink mb-4 break-words">
-          Ingresos vs Egresos ({rangeLabel})
-        </h2>
-        <div className="h-64 flex items-center justify-center text-ink-muted">
+      <div className={CLASE_PANEL}>
+        {titulo}
+        <div className="flex h-64 items-center justify-center text-ink-muted">
           No hay datos disponibles
         </div>
       </div>
@@ -47,10 +56,8 @@ export function DashboardChart({ data, rangeLabel }: DashboardChartProps) {
   const chartData = toChartPoints(data);
 
   return (
-    <div className="glass min-w-0 rounded-2xl border border-hairline-soft p-4">
-      <h2 className="text-lg font-semibold text-ink mb-4 break-words">
-        Ingresos vs Egresos ({rangeLabel})
-      </h2>
+    <div className={CLASE_PANEL}>
+      {titulo}
       <div className="h-64 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
@@ -62,7 +69,7 @@ export function DashboardChart({ data, rangeLabel }: DashboardChartProps) {
             <YAxis
               tick={{ fontSize: 10 }}
               stroke="var(--ink-soft)"
-              tickFormatter={(value) => `$${value}`} />
+              tickFormatter={(value) => formatearMonto(Number(value))} />
             <Tooltip
               contentStyle={{
                 backgroundColor: "var(--surface)",
@@ -71,7 +78,7 @@ export function DashboardChart({ data, rangeLabel }: DashboardChartProps) {
                 fontSize: 12,
                 color: "var(--ink)",
               }}
-              formatter={(value) => [`$${Number(value).toFixed(2)}`, ""]} />
+              formatter={(value) => [formatearMonto(Number(value)), ""]} />
             <Legend />
             <Bar dataKey="income" name="Ingresos" fill="var(--positive-strong)" radius={[4, 4, 0, 0]} />
             <Bar dataKey="expense" name="Egresos" fill="var(--negative-strong)" radius={[4, 4, 0, 0]} />
