@@ -19,9 +19,8 @@ const navItems = [
 ];
 
 /** Rutas que ya traen su propia navegación de escritorio (la barra cacao de la
- *  cáscara). Coincidencia exacta a propósito: las rutas sin cáscara
- *  (`/inventario/control`, `/inventario/inactivos`, `/ventas/pedidos`) siguen
- *  usando esta barra en escritorio, porque el `☰` del encabezado es
+ *  cáscara). Coincidencia exacta a propósito: las rutas que todavía no migraron
+ *  siguen usando esta barra en escritorio, porque el `☰` del encabezado es
  *  `md:hidden`. */
 const RUTAS_CON_NAV_LATERAL = [
   "/dashboard",
@@ -34,8 +33,10 @@ const RUTAS_CON_NAV_LATERAL = [
   "/etiquetas",
   "/inventario/movimientos",
   "/inventario/control",
+  "/inventario/inactivos",
   "/auditoria",
   "/ventas/cierres",
+  "/clientes",
 ];
 
 export default function BottomNav() {

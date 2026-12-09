@@ -54,16 +54,16 @@ del sistema)», «Action cards» y «Orden de una página interna»):
 | ID | Página | S# | Ruta | Estado | Commit |
 | --- | --- | --- | --- | --- | --- |
 | T1 | /compras | S5, S2, S3 | `src/app/compras/page.tsx`, `src/app/compras/components/PurchasesList.tsx`, `src/components/BottomNav.tsx` | hecho | — |
-| T2 | /productos | S4 | pendiente | pendiente | — |
-| T3 | /clientes | S4 | pendiente | pendiente | — |
-| T4 | /reportes | S4 | pendiente | pendiente | — |
-| T5 | /dashboard | S4 | pendiente | pendiente | — |
-| T6 | /inventario/control | S4 | pendiente | pendiente | — |
-| T7 | /inventario/inactivos | S4 | pendiente | pendiente | — |
+| T2 | /productos | S4 | descartado por el dueño | — | — |
+| T3 | /clientes | S4 | en curso (L13) | — | — |
+| T4 | /reportes | S4 | hecho (L10) | — | — |
+| T5 | /dashboard | S4 | hecho (L12) | `src/app/dashboard/` | — |
+| T6 | /inventario/control | S4 | hecho (L10) | `src/app/inventario/control/` | — |
+| T7 | /inventario/inactivos | S4 | hecho (L13) | `src/app/inventario/inactivos/` | — |
 | T8 | Sidebar v2: grupos General / Ventas / Stock / Negocio + juego de íconos del v2 compartido con la barra inferior y el menú ☰ | S6 | `src/components/ui/navIcons.ts`, `src/components/ui/AppShell.tsx`, `src/components/BottomNav.tsx` | hecho | — |
 | T9 | /ventas: submenú de caja (Movimientos / Cierres) colgando de Ventas, color del menú desplegable y divisor por día | S7 | `src/app/ventas/page.tsx`, `src/app/ventas/components/SalesList.tsx` | hecho (L7) | — |
-| T10 | Modales con el estilo del v2 (fondo con menos blur, rellenos, selector ingreso/egreso, resumen amarillento) | S8 | `src/app/ventas/components/*Modal.tsx`, modales de stock | pendiente | — |
-| T11 | /ventas/pedidos y /dashboard con el estilo del v2 | S9 | `src/app/ventas/pedidos/`, `src/app/dashboard/` | pendiente | — |
+| T10 | Modales con el estilo del v2 (fondo con menos blur, rellenos, selector ingreso/egreso, resumen amarillento) | S8 | `src/app/ventas/components/*Modal.tsx`, modales de stock | hecho (L13) | — |
+| T11 | /ventas/pedidos y /dashboard con el estilo del v2 | S9 | `src/app/ventas/pedidos/`, `src/app/dashboard/` | hecho (L12) | — |
 
 ## Fase v2: páginas nuevas (S11-S17)
 
@@ -112,13 +112,13 @@ del sistema)», «Action cards» y «Orden de una página interna»):
 
 | ID | Página | S# | Estado |
 | --- | --- | --- | --- |
-| T12 | /etiquetas (nueva): filtro de sucursal + pasos 1-3 y selector ropa/peluche | S11 | pendiente |
-| T13 | /inventario/movimientos (nueva): movimientos por fecha y sucursal, buscador de código, transferir | S12 | pendiente |
-| T14 | /reportes con el diseño del v2 | S13 | pendiente |
-| T15 | /sucursales con el diseño del v2, sin la parte de equipo | S13 | pendiente |
-| T16 | /inventario/control page (nueva) que lista controles y permite iniciar uno | S14 | pendiente |
-| T17 | /ventas/cierres (nueva): cierres anteriores por sucursal, detalle y nuevo cierre | S15 | pendiente |
-| T18 | /auditoria (nueva): filtros y buscadores | S16 | pendiente |
+| T12 | /etiquetas (nueva): filtro de sucursal + pasos 1-3 y selector ropa/peluche | S11 | hecho (L13) |
+| T13 | /inventario/movimientos (nueva): movimientos por fecha y sucursal, buscador de código, transferir | S12 | hecho (L13) |
+| T14 | /reportes con el diseño del v2 | S13 | hecho (L13) |
+| T15 | /sucursales con el diseño del v2, sin la parte de equipo | S13 | hecho (L13) |
+| T16 | /inventario/control page (nueva) que lista controles y permite iniciar uno | S14 | hecho (L13) |
+| T17 | /ventas/cierres (nueva): cierres anteriores por sucursal, detalle y nuevo cierre | S15 | hecho (L13) |
+| T18 | /auditoria (nueva): filtros y buscadores | S16 | hecho (L13) |
 | T19 | Formato de miles en todos los montos y contadores (`src/lib/format.ts`) | S18 | hecho (L8) |
 | T20 | Tabla de `/inventario` con columnas por ancho y sidebar compacto a íconos entre `md` y `xl` | S19 | hecho (L9) |
 | T21 | `/etiquetas`: selector de sucursal funcional y vista previa con la etiqueta real | S20 | hecho (L10) |
@@ -185,6 +185,20 @@ movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla n
   página exista. Las filas conservan 44 px de alto (el v2 dibuja 36). Evidencia: `tsc` 0 · `eslint` 0 ·
   `src/components/BottomNav src/app/compras src/app/ventas src/app/inventario` **24/24 suites, 319
   tests** · build OK.
+- **L13** — Cuarta tanda (2026-12-08). **T7**: `/inventario/inactivos` monta la cáscara con
+  «Volver a inventario» como secundario a la vista y se suma a `RUTAS_CON_NAV_LATERAL`; el sidebar marca
+  **Inventario** como activo, porque inactivos es una vista de inventario y no una sección propia.
+  **T10**: los cuatro modales de caja y stock (`CashMovementsModal`, `CashCloseModal`,
+  `StockAdjustmentModal`, `MoveStockModal`) pasan al kit con velo de 2 px, panel de 22 px, títulos serif
+  itálica, campos con el borde de control y el **resumen de saldo, total del corte, a retirar y unidades
+  en el amarillo del sistema** (`bg-warning-surface` + `text-warning`); el selector ingreso/egreso y el
+  de entrada/salida van en el riel hundido con el segmento activo visible. Nada de lógica cambió:
+  validaciones, orden de pasos y Server Actions quedaron iguales. **Decisión del dueño**: `/productos`
+  queda **descartada** y `DashboardCards.tsx` descartado también — el archivo no se borra sin una
+  autorización explícita. Evidencia: inactivos 10 tests · modales `19 suites, 260 tests` contra base
+  local · eslint 0 y `npm run build` verde. Deudas de este pase: los modales siguen siendo diálogo
+  centrado en celular y no la hoja inferior del kit; el segmento activo usa el relleno cacao del sistema
+  en vez del blanco con anillo del kit.
 - **L12** — Tercera tanda (2026-12-08). **T11 cerrada**: `/dashboard` y `/ventas/pedidos` montan la cáscara
   cacao con la disposición del kit. El dashboard conserva sus métricas y sus gráficos (Recharts intacto) y
   pasa período y sucursal a la fila de filtros del panel; pedidos conserva creación, transiciones, cobro,

@@ -311,7 +311,7 @@ La franja «piano» —14 teclas blancas y 10 negras en divs, no una imagen— e
 - **Don't** mezclar vidrio o degradé dentro de una página que ya usa la cáscara cacao: la cáscara y el vidrio son dos expresiones del sistema y no conviven en la misma pantalla.
 
 ### Deuda declarada (el código todavía no coincide)
-- Páginas internas sin migrar a la cáscara cacao (siguen con degradé de marca y vidrio): clientes, productos e inventario/inactivos. `/dashboard`, `/ventas/pedidos`, `/ventas/cierres`, `/inventario/control`, `/inventario/movimientos`, `/etiquetas`, `/auditoría`, `/reportes` y `/sucursales` ya usan la cáscara.
+- Páginas internas sin migrar a la cáscara cacao (siguen con degradé de marca y vidrio): **`/productos`**, que el dueño dejó descartada. Todas las demás usan la cáscara: `/dashboard`, `/ventas`, `/ventas/pedidos`, `/ventas/cierres`, `/compras`, `/inventario`, `/inventario/control`, `/inventario/movimientos`, `/inventario/inactivos`, `/etiquetas`, `/auditoría`, `/reportes`, `/sucursales` (lista y detalle) y `/clientes`.
 - `public/polkalina-alt.webp` no tiene canal alfa: en la barra cacao se lee como un disco blanco con la frutilla adentro (`rounded-full`). Un recorte con transparencia queda pendiente.
 - Los pares `ok`/`alerta` (`#E3EFE3`, `#FBE7C8`) existen en el kit pero **no** como tokens en `globals.css`: solo `--error-surface` tiene su pastel. Los badges que sí necesitan pastel hoy lo resuelven fuera de la paleta — `src/lib/status-tones.ts` usa `#e0ecff`/`#16408a`, `#ffe4ea`/`#8f0020` y `#f2f2f2`/`#4a4a4a`, que son azules y grises ajenos al mundo de la marca.
 - `.btn-danger` sigue con `#dc2626`/`#b91c1c`, rojos de sistema fuera de la paleta; lo destructivo es frutilla oscura `#A8262F`.

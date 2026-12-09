@@ -50,6 +50,7 @@ const GRUPOS = [
   {
     titulo: "Negocio",
     items: [
+      { href: "/clientes", label: "Clientes", icon: ICONO_NAV.clientes },
       { href: "/reportes", label: "Reportes", icon: ICONO_NAV.reportes },
       { href: "/sucursales", label: "Sucursales", icon: ICONO_NAV.sucursales },
       { href: "/auditoria", label: "Auditoría", icon: ICONO_NAV.auditoria },
