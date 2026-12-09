@@ -24,15 +24,27 @@ jest.mock('@/app/actions/branch', () => ({
   getBranchOptions: (...args: unknown[]) => mockGetBranchOptions(...args),
 }));
 
-// El modal real vive en /inventario y no se toca (S12): acá se comprueba que se
-// abra desde el botón de transferir.
+// Los modales reales viven en /inventario y no se tocan (S12, S24): acá se
+// comprueba que se abran desde su acción y que confirmar recargue la lista.
 jest.mock('../components/MoveStockModal', () => ({
   MoveStockModal: ({ open }: { open: boolean }) =>
     open ? <div role="dialog" aria-label="Nuevo movimiento de stock" /> : null,
 }));
 
+// La entrada/salida es el modal tal cual está en /inventario: el doble expone su
+// `onConfirm` para comprobar que la lista se recarga después de confirmar.
+jest.mock('../components/StockAdjustmentModal', () => ({
+  StockAdjustmentModal: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) =>
+    open ? (
+      <div role="dialog" aria-label="Entrada / salida">
+        <button type="button" onClick={onConfirm}>
+          Confirmar ajuste
+        </button>
+      </div>
+    ) : null,
+}));
+
 jest.mock('@/actions/auth', () => ({ logout: jest.fn() }));
-jest.mock('@/lib/hooks/useReloadKey', () => ({ useReloadKey: () => [0, jest.fn()] }));
 
 type MovimientoFalso = {
   id: number;
@@ -171,7 +183,44 @@ describe('/inventario/movimientos: transferir (S12)', () => {
   });
 });
 
+describe('/inventario/movimientos: entrada y salida de stock (S24)', () => {
+  it('abre la entrada/salida y, al confirmar, la lista se recarga', async () => {
+    render(<MovimientosDeStockPage />);
+
+    await screen.findByText('Llavero frutilla');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mockGetBranchMovements).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Entrada / salida de stock' }));
+
+    expect(screen.getByRole('dialog', { name: 'Entrada / salida' })).toBeInTheDocument();
+
+    // Confirmar el ajuste pide los movimientos de nuevo, igual que transferir.
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar ajuste' }));
+
+    await waitFor(() => expect(mockGetBranchMovements).toHaveBeenCalledTimes(2));
+  });
+});
+
 describe('/inventario/movimientos: casos que protegen el contrato', () => {
+  it('la banda de celular lleva las dos acciones y el encabezado no se duplica ahí', async () => {
+    render(<MovimientosDeStockPage />);
+
+    await screen.findByText('Llavero frutilla');
+
+    // Las dos tarjetas de la banda, en dos columnas iguales: ningún hueco al
+    // costado y ninguna tarjeta de ancho fijo tirada a la izquierda.
+    const banda = screen.getByRole('group', { name: 'Acciones de la página' });
+    const tarjetas = within(banda).getAllByRole('button');
+    expect(tarjetas).toHaveLength(2);
+    expect(tarjetas[0].parentElement).toHaveClass('grid-cols-2');
+
+    // Los dos botones del encabezado siguen `hidden ... md:inline-flex` (T24):
+    // si pierden el `hidden`, en celular quedan cuatro acciones.
+    for (const nombre of ['Transferir entre sucursales', 'Entrada / salida de stock']) {
+      expect(screen.getByRole('button', { name: nombre })).toHaveClass('hidden', 'md:inline-flex');
+    }
+  });
   it('el ajuste muestra el signo de su cantidad, no uno fijo por el tipo', async () => {
     mockGetBranchMovements.mockResolvedValue({
       success: true,

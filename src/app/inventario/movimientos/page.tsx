@@ -10,6 +10,7 @@ import { BranchFilterDropdown } from '@/components/ui/BranchFilterDropdown';
 import { Spinner } from '@/components/ui/Spinner';
 import { CardSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { MoveStockModal } from '../components/MoveStockModal';
+import { StockAdjustmentModal } from '../components/StockAdjustmentModal';
 import { MovimientosList, type MovimientoDeStock } from './components/MovimientosList';
 import { formatearNumero } from '@/lib/format';
 import { useReloadKey } from '@/lib/hooks/useReloadKey';
@@ -58,6 +59,7 @@ export default function MovimientosDeStockPage() {
   const [branchId, setBranchId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [transferir, setTransferir] = useState(false);
+  const [ajustar, setAjustar] = useState(false);
   const [reloadKey, bumpReloadKey] = useReloadKey();
 
   useEffect(() => {
@@ -165,30 +167,60 @@ export default function MovimientosDeStockPage() {
           <button
             type="button"
             onClick={() => setTransferir(true)}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-light-surface transition-colors touch-manipulation hover:brightness-110 md:w-auto"
+            className="hidden min-h-[44px] items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-light-surface transition-colors touch-manipulation hover:brightness-110 md:inline-flex"
           >
             <svg className="h-[18px] w-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4" />
             </svg>
             Transferir entre sucursales
           </button>
+          {/* Entrada/salida va como acción secundaria: el encabezado lleva una
+              sola primaria junto al buscador y la secundaria toma el borde de
+              2 px de cacao (DESIGN, «Button»). */}
+          <button
+            type="button"
+            onClick={() => setAjustar(true)}
+            className="hidden min-h-[44px] items-center justify-center gap-2 rounded-full border-2 border-ink bg-surface px-5 text-sm font-semibold text-ink transition-colors touch-manipulation hover:bg-surface-soft md:inline-flex"
+          >
+            <svg className="h-[18px] w-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L4 7m3-3l3 3M17 8v12m0 0l3-3m-3 3l-3-3" />
+            </svg>
+            Entrada / salida de stock
+          </button>
         </div>
       </div>
 
-      {/* Acción de la página en celular (R1): en escritorio vive en el
-          encabezado, donde el sidebar no la tapa. */}
+      {/* Acciones de la página en celular (R1): en escritorio viven en el
+          encabezado, donde el sidebar no las tapa. Dos acciones en
+          `grid-cols-2` —columnas iguales, la banda no deja hueco al costado—
+          y las dos en cacao: el relleno dice el tipo de acción (operación de
+          stock), no la importancia, y frutilla está reservado a impresión y
+          entrega (DESIGN, «Action cards»). */}
       <div className="md:hidden" role="group" aria-label="Acciones de la página">
-        <ActionCard
-          label="Transferir"
-          hint="Mover stock entre sucursales"
-          tone="cacao"
-          onClick={() => setTransferir(true)}
-          icon={
-            <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4" />
-            </svg>
-          }
-        />
+        <div className="grid grid-cols-2 gap-3">
+          <ActionCard
+            label="Transferir"
+            hint="Mover stock entre sucursales"
+            tone="cacao"
+            onClick={() => setTransferir(true)}
+            icon={
+              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4" />
+              </svg>
+            }
+          />
+          <ActionCard
+            label="Entrada / salida"
+            hint="Sumar o restar stock"
+            tone="cacao"
+            onClick={() => setAjustar(true)}
+            icon={
+              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L4 7m3-3l3 3M17 8v12m0 0l3-3m-3 3l-3-3" />
+              </svg>
+            }
+          />
+        </div>
       </div>
 
       {/* Panel del kit: abre con su fila de filtros y sigue con la lista. */}
@@ -221,6 +253,17 @@ export default function MovimientosDeStockPage() {
           open
           onClose={() => setTransferir(false)}
           productId={0}
+          branches={branches}
+          onConfirm={bumpReloadKey}
+        />
+      )}
+
+      {/* Entrada/salida puntual: el modal de /inventario tal cual, mismo
+          `branches` y misma recarga de la lista después de confirmar (S24). */}
+      {ajustar && (
+        <StockAdjustmentModal
+          open
+          onClose={() => setAjustar(false)}
           branches={branches}
           onConfirm={bumpReloadKey}
         />
