@@ -12,6 +12,7 @@ import {
   saveStockControlCounts,
   closeStockControl,
   getLastClosedStockControl,
+  getClosedStockControls,
 } from "@/app/actions/stockControl";
 
 // ---------------------------------------------------------------------------
@@ -28,6 +29,7 @@ const mockExecuteRawUnsafe: jest.Mock = jest.fn(async () => undefined);
 const mockBranchInventoryUpsert = jest.fn();
 const mockBranchMovementCreate = jest.fn();
 const mockStockControlFindFirst = jest.fn();
+const mockStockControlFindMany = jest.fn();
 const mockStockControlFindUnique = jest.fn();
 const mockStockControlCreate = jest.fn();
 const mockStockControlUpdateMany = jest.fn();
@@ -76,6 +78,7 @@ jest.mock("@/lib/prisma", () => ({
     },
     stockControl: {
       findFirst: (...args: unknown[]) => mockStockControlFindFirst(...args),
+      findMany: (...args: unknown[]) => mockStockControlFindMany(...args),
       findUnique: (...args: unknown[]) => mockStockControlFindUnique(...args),
       create: (...args: unknown[]) => mockStockControlCreate(...args),
       update: (...args: unknown[]) => mockStockControlUpdate(...args),
@@ -670,5 +673,102 @@ describe("getLastClosedStockControl", () => {
     const result = await getLastClosedStockControl({ branchId: 2 });
 
     expect(result).toEqual({ success: true, data: null });
+  });
+});
+
+// ===========================================================================
+// getClosedStockControls
+// ===========================================================================
+describe("getClosedStockControls", () => {
+  it("devuelve los controles cerrados de todo el negocio, del más nuevo al más viejo", async () => {
+    mockStockControlFindMany.mockResolvedValue([
+      {
+        id: 7,
+        branchId: 2,
+        closedAt: new Date("2026-02-20T12:00:00.000Z"),
+        closedBy: "duenia@feria.test",
+        branch: { name: "Depósito" },
+      },
+      {
+        id: 4,
+        branchId: 1,
+        closedAt: new Date("2026-01-11T12:00:00.000Z"),
+        closedBy: "qa@feria.test",
+        branch: { name: "Centro" },
+      },
+    ]);
+
+    const result = await getClosedStockControls({});
+
+    expect(result).toEqual({
+      success: true,
+      data: [
+        {
+          id: 7,
+          branchId: 2,
+          branchName: "Depósito",
+          closedAt: "2026-02-20T12:00:00.000Z",
+          closedBy: "duenia@feria.test",
+        },
+        {
+          id: 4,
+          branchId: 1,
+          branchName: "Centro",
+          closedAt: "2026-01-11T12:00:00.000Z",
+          closedBy: "qa@feria.test",
+        },
+      ],
+    });
+    // Solo cierres y siempre por fecha de cierre descendente.
+    expect(mockStockControlFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { status: "CLOSED" },
+        orderBy: { closedAt: "desc" },
+      })
+    );
+  });
+
+  it("con sucursal devuelve todos sus cierres, no solo el último", async () => {
+    mockStockControlFindMany.mockResolvedValue([
+      {
+        id: 9,
+        branchId: 1,
+        closedAt: new Date("2026-03-01T12:00:00.000Z"),
+        closedBy: "qa@feria.test",
+        branch: { name: "Centro" },
+      },
+      {
+        id: 4,
+        branchId: 1,
+        closedAt: new Date("2026-01-11T12:00:00.000Z"),
+        closedBy: "qa@feria.test",
+        branch: { name: "Centro" },
+      },
+    ]);
+
+    const result = await getClosedStockControls({ branchId: 1 });
+
+    expect(mockStockControlFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { status: "CLOSED", branchId: 1 },
+        orderBy: { closedAt: "desc" },
+      })
+    );
+    expect(result.success && result.data.map((control) => control.id)).toEqual([9, 4]);
+  });
+
+  it("sin controles cerrados devuelve una lista vacía, no un error", async () => {
+    mockStockControlFindMany.mockResolvedValue([]);
+
+    const result = await getClosedStockControls({});
+
+    expect(result).toEqual({ success: true, data: [] });
+  });
+
+  it("rechaza una sucursal inválida sin consultar la base", async () => {
+    const result = await getClosedStockControls({ branchId: 0 });
+
+    expect(result).toEqual({ success: false, error: "Sucursal inválida" });
+    expect(mockStockControlFindMany).not.toHaveBeenCalled();
   });
 });

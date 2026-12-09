@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { registerPayment } from "@/app/actions/customer";
+import { formatearMonto } from "@/lib/format";
 
 /**
- * Pago de un cliente (S5). Modal del sistema, no SweetAlert2.
+ * Pago de un cliente (S5, S8). Modal del kit: fondo cacao con el blur suave del
+ * v2, sábana en el celular y diálogo centrado en escritorio, y el resumen en el
+ * amarillo de advertencia del kit.
  *
  * No hay campo de monto: los pagos parciales ya no se aceptan, así que se cobra
  * la deuda completa. La regla del servidor no cambia (`registerPayment` sigue
@@ -75,76 +78,122 @@ export const RegistrarPagoModal = ({
 
   return (
     <div
-      className="fixed inset-0 bg-scrim backdrop-blur-md z-[60] flex items-center justify-center"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-scrim backdrop-blur-[2px] md:items-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="registrar-pago-title"
     >
-      <div className="bg-surface w-full max-w-xl md:max-w-md rounded-2xl p-6 animate-scale-in max-h-[90vh] md:max-h-[85vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-4 gap-3">
-          <h2 id="registrar-pago-title" className="text-xl font-semibold text-ink">
-            Registrar pago
-          </h2>
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[22px] bg-surface shadow-[0_24px_48px_-16px_rgba(74,44,42,0.45)] md:max-w-md md:rounded-[22px]">
+        {/* Asa del sheet: solo en el celular, como el v2. */}
+        <span
+          className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-hairline-strong md:hidden"
+          aria-hidden="true"
+        />
+
+        <div className="flex items-start justify-between gap-3 px-5 pt-3 md:px-6 md:pt-6">
+          <div className="min-w-0">
+            <h2
+              id="registrar-pago-title"
+              className="font-display text-2xl italic leading-tight text-ink"
+            >
+              Registrar pago
+            </h2>
+            <p className="mt-0.5 text-sm text-ink-muted">Cobro de la deuda completa</p>
+          </div>
           <button
             type="button"
             onClick={onClose}
             disabled={pending}
-            className="btn btn-icon btn-round hover:bg-surface-strong"
             aria-label="Cerrar"
+            className="-mr-2 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-surface-inset disabled:opacity-50 touch-manipulation"
           >
-            <svg className="w-6 h-6 text-ink-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            <svg
+              className="size-6 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
         </div>
 
-        <div className="rounded-2xl border border-hairline bg-surface-soft p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">Cliente</p>
-          <p className="text-base font-semibold text-ink break-words">
-            {customer.name} {customer.surname}
-          </p>
-          <p className="mt-3 text-xs font-medium uppercase tracking-wide text-ink-muted">Deuda</p>
-          <p className="text-2xl font-bold tabular-nums text-negative">${deuda.toFixed(2)}</p>
-          <p className="mt-3 text-sm text-ink-muted">
-            Se registra el pago completo de la deuda. No se aceptan pagos parciales.
-          </p>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-5 md:px-6">
+          {/* Resumen en el amarillo del kit: cliente y deuda a cobrar. */}
+          <div className="rounded-2xl bg-warning-surface p-4">
+            <dl className="flex flex-col gap-2.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-xs font-semibold uppercase tracking-[.12em] text-warning">
+                  Cliente
+                </dt>
+                <dd className="min-w-0 truncate text-sm font-semibold text-ink">
+                  {customer.name} {customer.surname}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-xs font-semibold uppercase tracking-[.12em] text-warning">
+                  Deuda
+                </dt>
+                <dd className="font-display text-2xl italic tabular-nums text-warning">
+                  {formatearMonto(deuda)}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-sm text-warning">
+              Se registra el pago completo de la deuda. No se aceptan pagos parciales.
+            </p>
+          </div>
+
+          {error && (
+            <p
+              role="alert"
+              className="mt-4 rounded-xl bg-error-surface px-4 py-3 text-sm text-error-ink"
+            >
+              {error}
+            </p>
+          )}
+
+          {registrado && (
+            <p
+              role="status"
+              className="mt-4 rounded-xl bg-positive-surface px-4 py-3 text-sm text-positive"
+            >
+              Pago registrado: {formatearMonto(deuda)} acreditados a la deuda de{" "}
+              {customer.name}.
+            </p>
+          )}
         </div>
 
-        {error && (
-          <p role="alert" className="mt-4 rounded-xl bg-error-surface px-4 py-3 text-sm text-error-ink">
-            {error}
-          </p>
-        )}
-
-        {registrado ? (
-          <div className="mt-4 space-y-3">
-            <p role="status" className="rounded-xl bg-surface-strong px-4 py-3 text-sm text-positive">
-              Pago registrado: ${deuda.toFixed(2)} acreditados a la deuda de {customer.name}.
-            </p>
-            <button type="button" onClick={onClose} className="btn btn-primary w-full md:w-auto">
+        <div className="flex flex-col-reverse gap-2.5 border-t border-hairline bg-surface px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:flex-row sm:justify-end md:px-6 md:pb-5">
+          {registrado ? (
+            <button type="button" onClick={onClose} className="btn btn-primary w-full sm:w-auto">
               Cerrar
             </button>
-          </div>
-        ) : (
-          <div className="mt-4 flex flex-col gap-2 md:flex-row md:justify-center">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={pending}
-              className="btn btn-secondary w-full md:w-auto"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={handlePagar}
-              disabled={pending}
-              className="btn btn-primary w-full md:w-auto"
-            >
-              {pending ? "Registrando…" : "Registrar pago"}
-            </button>
-          </div>
-        )}
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={pending}
+                className="btn btn-secondary w-full sm:w-auto"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handlePagar}
+                disabled={pending}
+                className="btn btn-primary w-full sm:w-auto"
+              >
+                {pending ? "Registrando…" : "Registrar pago"}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

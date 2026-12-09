@@ -188,14 +188,19 @@ beforeEach(() => {
 });
 
 describe("Pedidos: tablero", () => {
-  it("usa la banda de marca y la hoja glass del resto del sistema", async () => {
+  it("monta la cáscara cacao con Pedidos activo en el sidebar", async () => {
     const { container } = render(<PedidosPage />);
     await boardListo();
 
-    expect(container.querySelector(".brand-gradient")).not.toBeNull();
-    const hoja = container.querySelector("main");
-    expect(hoja).toHaveClass("glass");
-    expect(hoja?.className).toContain("rounded-t-[2.5rem]");
+    // El sidebar del kit está desde el primer frame y marca la ruta actual (R5).
+    const secciones = screen.getByRole("navigation", { name: "Secciones" });
+    expect(within(secciones).getByRole("link", { name: "Pedidos" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    // La cáscara y el vidrio no conviven en la misma pantalla (R2).
+    expect(container.querySelector(".brand-gradient")).toBeNull();
+    expect(container.querySelector("main")).not.toHaveClass("glass");
   });
 
   it("muestra las cuatro columnas con sus conteos", async () => {
@@ -215,7 +220,7 @@ describe("Pedidos: tablero", () => {
 
     expect(within(reservado).getByText("Mica R.")).toBeInTheDocument();
     expect(within(reservado).getByText("Pollera escocesa ×1")).toBeInTheDocument();
-    expect(within(reservado).getByText(/13\.500,00/)).toBeInTheDocument();
+    expect(within(reservado).getByText("$ 13.500")).toBeInTheDocument();
     expect(within(reservado).getByText("WhatsApp")).toBeInTheDocument();
     expect(within(reservado).queryByText(/costo/i)).not.toBeInTheDocument();
   });

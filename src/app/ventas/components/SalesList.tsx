@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Reveal } from "@/components/ui/Reveal";
+import { formatearMonto } from "@/lib/format";
 import { transitions } from "@/lib/motion";
 
 interface SaleItem {
@@ -57,8 +58,8 @@ export function SaleCard({ sale, onExpand, expanded }: SaleCardProps) {
 
   return (
     <div
-      className={`rounded-2xl shadow-[rgba(0,0,0,0.02)_0px_0px_0px_1px,rgba(0,0,0,0.04)_0px_2px_6px,rgba(0,0,0,0.1)_0px_4px_8px] ${
-        deCajaAnterior ? "bg-surface-strong" : "glass"
+      className={`rounded-2xl border border-hairline ${
+        deCajaAnterior ? "bg-surface-strong" : "bg-surface"
       }`}
     >
       <div className="p-4 cursor-pointer" onClick={onExpand}>
@@ -81,7 +82,7 @@ export function SaleCard({ sale, onExpand, expanded }: SaleCardProps) {
             )}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-2">
-            <span className="text-lg font-bold text-positive">+ ${total.toFixed(2)}</span>
+            <span className="text-lg font-bold text-positive">+ {formatearMonto(total)}</span>
             <span className={`px-2 py-0.5 rounded text-xs font-medium ${paymentMethodColors[paymentMethod] || "bg-surface-strong text-ink"}`}>
               {paymentMethod}
             </span>
@@ -100,7 +101,9 @@ export function SaleCard({ sale, onExpand, expanded }: SaleCardProps) {
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div
-            className="px-4 pb-4 border-t border-hairline-soft"
+            className="px-4 pb-4 border-t border-hairline-soft bg-background"
+            role="region"
+            aria-label="Detalle de la venta"
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
@@ -111,17 +114,17 @@ export function SaleCard({ sale, onExpand, expanded }: SaleCardProps) {
               <div key={item.id} className="flex items-center justify-between gap-3 text-sm">
                 <div className="min-w-0">
                   <p className="text-ink font-medium break-words">{item.product.name}</p>
-                  <p className="text-ink-muted text-xs">{item.quantity} x ${item.price.toFixed(2)}</p>
+                  <p className="text-ink-muted text-xs">{item.quantity} x {formatearMonto(item.price)}</p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-ink font-medium">${item.subtotal.toFixed(2)}</p>
+                  <p className="text-ink font-medium">{formatearMonto(item.subtotal)}</p>
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-negative/10 text-negative">-{item.quantity}</span>
                 </div>
               </div>
             ))}
             <div className="pt-3 border-t border-hairline flex justify-between items-center">
               <span className="font-semibold text-ink">Total</span>
-              <span className="font-bold text-positive">+${total.toFixed(2)}</span>
+              <span className="font-bold text-positive">+{formatearMonto(total)}</span>
             </div>
           </div>
           </motion.div>
@@ -139,16 +142,62 @@ export function SalesList({ sales }: SalesListProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   return (
-    <div className="space-y-4">
-      {sales.map((sale, index) => (
-        <Reveal key={sale.id} index={index}>
-          <SaleCard
-            sale={sale}
-            expanded={expandedId === sale.id}
-            onExpand={() => setExpandedId(expandedId === sale.id ? null : sale.id)}
-          />
-        </Reveal>
+    <div className="space-y-5">
+      {/* Divisor del día, del sistema v2: «Jueves 4 de diciembre» y, a la derecha,
+          el recuento y el total reales de esas ventas. El orden de entrada se
+          respeta: la primera venta de la lista abre su día. */}
+      {agruparPorDia(sales).map((dia, posicion) => (
+        <section key={dia.clave} aria-labelledby={`dia-${posicion}`} className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-1">
+            <h2 id={`dia-${posicion}`} className="font-display text-xl italic text-ink">
+              {dia.titulo}
+            </h2>
+            <p className="text-sm text-ink-muted tabular-nums">
+              {dia.ventas.length} {dia.ventas.length === 1 ? 'venta' : 'ventas'} ·{' '}
+              <b className="font-semibold text-ink">{formatearMonto(dia.total)}</b>
+            </p>
+          </div>
+          <div className="space-y-4">
+            {dia.ventas.map((sale, index) => (
+              <Reveal key={sale.id} index={index}>
+                <SaleCard
+                  sale={sale}
+                  expanded={expandedId === sale.id}
+                  onExpand={() => setExpandedId(expandedId === sale.id ? null : sale.id)}
+                />
+              </Reveal>
+            ))}
+          </div>
+        </section>
       ))}
     </div>
   );
 }
+
+/** Un grupo por día local: el rótulo se arma con el mismo `es-AR` del resto de la
+ *  página y el total es la suma de lo que se ve, no una consulta aparte. */
+const agruparPorDia = (sales: Sale[]) => {
+  const dias: { clave: string; titulo: string; ventas: Sale[]; total: number }[] = [];
+
+  for (const sale of sales) {
+    const fecha = new Date(sale.date);
+    const clave = fecha.toDateString();
+    let dia = dias.find((candidato) => candidato.clave === clave);
+    if (!dia) {
+      const semana = fecha.toLocaleDateString('es-AR', { weekday: 'long' });
+      const larga = fecha.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+      const texto = `${semana} ${larga}`;
+      dia = {
+        clave,
+        titulo: texto.charAt(0).toUpperCase() + texto.slice(1),
+        ventas: [],
+        total: 0,
+      };
+      dias.push(dia);
+    }
+    dia.ventas.push(sale);
+    dia.total += sale.totalAmount;
+  }
+
+  return dias;
+};

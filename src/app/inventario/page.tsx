@@ -7,32 +7,25 @@ import { getCategoryOptions, createCategory } from "../actions/category";
 import { InventarioList } from "./components/InventarioList";
 import {
   InventoryFilters,
-  type InventoryItemKind,
   type InventorySortOption,
 } from "./components/InventoryFilters";
 import { getCategoriaPrendaOptions } from "../actions/prendaTaxonomy";
-import { MoveStockModal } from "./components/MoveStockModal";
-import { StockAdjustmentModal } from "./components/StockAdjustmentModal";
-import { ExportWizard } from "./components/ExportWizard";
-import { LabelSelector } from "@/components/ui/LabelSelector";
 import { MovementsModal } from "@/components/ui/MovementsModal";
 import { BranchFilterDropdown } from "@/components/ui/BranchFilterDropdown";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { OptionsMenuModal, type MenuOption } from "@/components/ui/OptionsMenuModal";
-import { ActionCard } from "@/components/ui/ActionCard";
 import { Spinner } from "@/components/ui/Spinner";
 import { CardSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { AddProductButton } from "../productos/components/AddProductButton";
 import { ProductForm } from "../productos/components/ProductForm";
 import { BulkProductForm } from "../productos/components/BulkProductForm";
 import { PrendaForm } from "./components/PrendaForm";
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { AppShell, CLASE_MENU } from "@/components/ui/AppShell";
+import Link from "next/link";
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useReloadKey } from '@/lib/hooks/useReloadKey';
+import { sumStock, type StockSource } from '@/lib/inventory-stock';
 import { Product } from "@prisma/client";
 import Swal from "sweetalert2";
-import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 
 type BranchOption = { id: number; name: string };
 type CategoryOption = { id: number; name: string };
@@ -49,18 +42,6 @@ type InventoryProduct = Product & {
   } | null;
 };
 
-/** Paso del acceso único al stock (S4): el menú o ya una de sus acciones. */
-type StockStep = 'menu' | 'mover' | 'ajuste';
-/** Paso del acceso único a impresión: el menú o ya una de sus acciones. */
-type PrintStep = 'menu' | 'exportar' | 'etiquetas';
-
-/** Opciones del paso 1 del stock; «control» navega a su página. */
-const OPCIONES_STOCK: MenuOption[] = [
-  { id: 'mover', label: 'Mover stock', hint: 'Entre dos sucursales' },
-  { id: 'ajuste', label: 'Entrada / Salida', hint: 'Corregir el stock por lote' },
-  { id: 'control', label: 'Control de stock', hint: 'Contar y ajustar contra el sistema' },
-];
-
 /** Paso previo del alta (S5): un producto, varios o una prenda en el mismo modal. */
 type AltaStep = 'menu' | 'unico' | 'masivo' | 'prenda';
 
@@ -71,40 +52,49 @@ const OPCIONES_ALTA: MenuOption[] = [
   { id: 'prenda', label: 'Prenda', hint: 'Ropa second hand o nueva' },
 ];
 
-/** Opciones del paso 1 de impresión; los ids son los modales de abajo. */
-const OPCIONES_IMPRIMIR: MenuOption[] = [
-  { id: 'exportar', label: 'Exportar lista', hint: 'PDF o Excel de la sucursal' },
-  { id: 'etiquetas', label: 'Etiquetas de precio', hint: 'Etiquetas para imprimir' },
-];
+/**
+ * Recuentos reales del catálogo cargado (la sucursal elegida ya viene aplicada
+ * en `products`): alimentan el subtítulo del encabezado y el conmutador de
+ * stock bajo. No hay números inventados ni agrupaciones que la app no tenga.
+ */
+type InventoryStats = { total: number; lowStock: number; totalUnits: number };
+
+/** La línea de recuentos del kit: una sola, en dos lugares según el ancho. */
+const resumenDeCatalogo = (stats: InventoryStats) =>
+  `${stats.total} productos · ${stats.lowStock} con stock bajo · ${stats.totalUnits} unidades`;
 
 /**
- * Carga: la banda de marca, la forma del encabezado y la hoja con la forma de
- * la lista que va a llegar, en el mismo orden y con las mismas medidas que la
- * página, para que no salte al terminar (S2).
+ * Carga: las formas de la fila del encabezado y la hoja blanca, con las
+ * medidas de la lista que va a llegar, para que nada salte al terminar
+ * (S2). Va adentro de la misma cáscara que el estado cargado, así el sidebar y
+ * el submenú están desde el primer frame (S3); la barra cacao del celular la
+ * pinta la cáscara con el resumen «Cargando…», y la separación entre bloques la
+ * pone la cáscara, igual que en el estado cargado.
  */
 const InventarioLoading = () => (
-  <div className="min-h-screen bg-surface pb-20">
-    <div className="pb-16 brand-gradient">
-      <div className="px-3 pt-6">
-        <Skeleton className="h-[60px] rounded-2xl" />
-      </div>
-      <div className="mt-4 px-3">
-        <Skeleton className="h-[72px] rounded-2xl" />
-      </div>
+  <>
+    <Skeleton className="h-[20px] w-[240px] rounded-lg" />
+    {/* Encabezado: buscador y acción primaria (`.head-actions` del kit). */}
+    <div className="flex flex-wrap gap-2.5">
+      <Skeleton className="h-[44px] rounded-full md:w-[280px]" />
+      <Skeleton className="h-[44px] w-[180px] rounded-full" />
     </div>
-    <div className="glass rounded-t-[2.5rem] -mt-12 px-5 pt-6">
+    <section className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
       <Spinner label="Cargando inventario..." />
-      <div className="mt-4">
+      {/* Fila de filtros del panel: sucursal, categoría, orden y stock bajo. */}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Skeleton className="h-[44px] rounded-xl" />
-        <Skeleton className="mt-3 h-[44px] rounded-xl" />
+        <Skeleton className="h-[44px] rounded-xl" />
+        <Skeleton className="h-[44px] rounded-xl" />
+        <Skeleton className="h-[44px] rounded-full" />
       </div>
       <div className="mt-6 space-y-4">
         <CardSkeleton />
         <CardSkeleton />
         <CardSkeleton />
       </div>
-    </div>
-  </div>
+    </section>
+  </>
 );
 
 export default function InventarioPage() {
@@ -116,35 +106,25 @@ export default function InventarioPage() {
   const [selectedProductForMovements, setSelectedProductForMovements] = useState<Product | null>(null);
   const [branchId, setBranchId] = useState<number | null>(null);
 
-  // Phase 3: branch + category filters and Move Stock modal
+  // Phase 3: opciones de sucursal y categoría para la fila de filtros.
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   // Las prendas se catalogan con `CategoriaPrenda`, no con `Category`: el
-  // selector de categoría cambia de lista según el tipo elegido.
+  // selector de categoría junta las dos listas y las compara por nombre.
   const [prendaCategories, setPrendaCategories] = useState<CategoryOption[]>([]);
-  const [itemKind, setItemKind] = useState<InventoryItemKind>('all');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
-  // Un solo acceso por tema (S4): el menú de pasos y, adentro, el modal de siempre.
-  const [stockStep, setStockStep] = useState<StockStep | null>(null);
-  const [printStep, setPrintStep] = useState<PrintStep | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   // Un solo acceso al alta (S5): el paso previo elige un producto o varios.
   const [altaStep, setAltaStep] = useState<AltaStep | null>(null);
-
-  const router = useRouter();
 
   // Task 4.6: unified search that drives the in-memory filter of the loaded
   // catalog (M3: antes cada término disparaba una consulta al servidor).
   const [search, setSearch] = useState('');
+  // Pestaña «Stock bajo» de la fila de arriba del panel: el mismo conmutador
+  // que antes vivía dentro de la lista, ahora a la vista de toda la página.
+  const [showOnlyLowStock, setShowOnlyLowStock] = useState(false);
   // El orden vive acá, junto a la categoría: los dos selectores de la lista
   // comparten contenedor y control (S2).
   const [sortBy, setSortBy] = useState<InventorySortOption>('code');
-
-  // Movimiento de la página: el encabezado se mueve solo y el degradé de marca
-  // se retira cuando la hoja lo tapa (S10, S11). Con movimiento reducido queda quieto.
-  const { scrollY } = useScroll();
-  const headerY = useTransform(scrollY, [0, 160], [0, 16]);
-  const brandOpacity = useTransform(scrollY, [0, 140], [1, 0.45]);
-  const reduceMotion = useReducedMotion();
 
   const fetchProducts = useCallback(async (bId: number | null) => {
     const result = await getProductsWithBranchStock({
@@ -179,35 +159,51 @@ export default function InventarioPage() {
     };
   }, [branchId, reloadKey, fetchProducts]);
 
-  // Búsqueda, tipo y categoría se filtran en memoria, como en los modales de
-  // stock: el catálogo se pide una vez por sucursal, no una vez por letra.
-  // El tipo sale de `Product.kind`, no del prefijo del código.
+  // Búsqueda y categoría se filtran en memoria, como en los modales de stock:
+  // el catálogo se pide una vez por sucursal, no una vez por letra.
   const visibleProducts = useMemo(() => {
-    const byKind =
-      itemKind === 'prenda'
-        ? products.filter((p) => p.kind === 'PRENDA')
-        : itemKind === 'product'
-          ? products.filter((p) => p.kind !== 'PRENDA')
-          : products;
     const term = search.trim().toLowerCase();
     const byTerm = term
-      ? byKind.filter(
+      ? products.filter(
           (p) =>
             p.name.toLowerCase().includes(term) ||
             p.code.toLowerCase().includes(term) ||
             (p.description ?? '').toLowerCase().includes(term) ||
             (p.category?.name ?? '').toLowerCase().includes(term)
         )
-      : byKind;
-    if (selectedCategoryId === null) return byTerm;
+      : products;
+    if (selectedCategory === null) return byTerm;
     // Una prenda lleva su categoría en la ficha; un producto, en el puente
-    // (varias, todas equivalentes): alcanza con que una coincida.
-    return byTerm.filter((p) =>
-      itemKind === 'prenda'
-        ? p.prenda?.categoria?.id === selectedCategoryId
-        : (p.categorias ?? []).some((fila) => fila.category.id === selectedCategoryId)
+    // (varias, todas equivalentes): alcanza con que una coincida. Se compara
+    // por nombre porque `CategoriaPrenda` y `Category` son tablas distintas y
+    // sus ids se pisan (1..n en las dos).
+    return byTerm.filter(
+      (p) =>
+        p.prenda?.categoria?.name === selectedCategory ||
+        (p.categorias ?? []).some((fila) => fila.category.name === selectedCategory)
     );
-  }, [products, search, selectedCategoryId, itemKind]);
+  }, [products, search, selectedCategory]);
+
+  // `Tipo` ya no se elige: el selector de categoría junta las dos listas,
+  // prenda y producto, y deduplica por nombre.
+  const categoryOptions = useMemo(() => {
+    const nombres = [...prendaCategories, ...categories].map((categoria) => categoria.name);
+    return [...new Set(nombres)];
+  }, [prendaCategories, categories]);
+
+  // Recuentos honestos del catálogo cargado (la sucursal elegida ya viene
+  // aplicada en `products`): alimentan el subtítulo y el conmutador de stock
+  // bajo. Una sola línea, dos lugares del kit: la barra cacao en el celular y
+  // el `h1` en escritorio.
+  const stats = useMemo<InventoryStats>(() => {
+    const read = (p: InventoryProduct) => sumStock(p as unknown as StockSource);
+    return {
+      total: products.length,
+      lowStock: products.filter((p) => read(p) <= 5).length,
+      totalUnits: products.reduce((sum, p) => sum + read(p), 0),
+    };
+  }, [products]);
+  const resumen = resumenDeCatalogo(stats);
 
   // Load branch + category options once on mount (for the filters and the
   // Move Stock modal, which needs the branch list to choose origen/destino).
@@ -281,23 +277,48 @@ export default function InventarioPage() {
     }
   };
 
-  // Paso 1 → paso 2: «control» no tiene modal propio, navega a su página.
-  const handleStockPick = (id: string) => {
-    if (id === 'control') {
-      setStockStep(null);
-      router.push('/inventario/control');
-      return;
-    }
-    setStockStep(id as StockStep);
+  // Las props de la cáscara son las mismas en carga y en cargado (S4): lo único
+  // que cambia es el resumen, para no mostrar recuentos en cero mientras se pide.
+  const shellProps = {
+    title: "Inventario",
+    summary: loading ? "Cargando…" : resumen,
+    activeHref: "/inventario",
+    sectionActions: {
+      "/inventario": [
+        {
+          label: "Inactivos",
+          icon: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14",
+          href: "/inventario/inactivos",
+        },
+      ],
+    },
+    menuItems: (
+      <>
+        <Link href="/inventario/inactivos" className={CLASE_MENU}>
+          Inactivos
+        </Link>
+        <Link href="/categorias" className={CLASE_MENU}>
+          Categorías
+        </Link>
+        {/* «Nueva categoría»: la celda que abre carga sus propias sucursales. */}
+        <button type="button" onClick={handleCreateCategory} className={CLASE_MENU}>
+          Nueva categoría
+        </button>
+      </>
+    ),
   };
 
   if (loading) {
-    return <InventarioLoading />;
+    return (
+      <AppShell {...shellProps}>
+        <InventarioLoading />
+      </AppShell>
+    );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-surface pb-20">
+      <div className="min-h-screen bg-background pb-20">
         <main className="px-6 py-8">
           <div className="bg-negative/10 border border-negative/30 rounded-lg p-4">
             <p className="text-negative">{error}</p>
@@ -314,136 +335,76 @@ export default function InventarioPage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface pb-20">
-      <main>
-        <div className="relative isolate pb-16">
-          {/* El degradé de marca es una capa de fondo: se retira al hacer scroll
-              (S10), pero la banda de acciones y la hoja no se tocan. */}
-          <motion.div
-            className="brand-gradient pointer-events-none absolute inset-0"
-            aria-hidden="true"
-            style={reduceMotion ? undefined : { opacity: brandOpacity }}
-          />
-
-          <motion.div style={reduceMotion ? undefined : { y: headerY }}>
-            <PageHeader
-              title="Inventario"
-              right={
-                <BranchFilterDropdown
-                  selectedId={branchId}
-                  onValueChange={setBranchId}
-                  label="Stock por sucursal"
-              />
-            }
-            actions={
-              <>
-                <button
-                  type="button"
-                  onClick={() => setStockStep('menu')}
-                  className="btn btn-primary"
-                >
-                  Stock
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrintStep('menu')}
-                  className="btn btn-primary"
-                >
-                  Imprimir
-                </button>
-                {/* En celular «Inactivos» vive en el menú ☰: es una vista
-                    secundaria, no una acción principal (S3). */}
-                <Link href="/inventario/inactivos" className="btn btn-primary">
-                  Inactivos
-                </Link>
-              </>
-            }
-            menuItems={[
-              // «Control de stock» salió del menú ☰: ya está en el acceso «Stock»
-              // de la banda, visible en celular y en escritorio.
-              { label: "Inactivos", href: "/inventario/inactivos" },
-              { label: "Categorías", href: "/categorias" },
-              { label: "Nueva categoría", onClick: handleCreateCategory },
-            ]}
-            />
-          </motion.div>
-
-          {/* Acciones de la pagina en mobile: en su propio div, con el fondo a la vista.
-              Dos accesos, un tema cada uno; los pasos van adentro (S4). */}
-          <div className="mt-4 px-3 md:hidden" role="group" aria-label="Acciones de la página">
-            <div className="grid grid-cols-2 gap-3">
-              <ActionCard
-                label="Stock"
-                hint="Mover, entrada/salida y control"
-                onClick={() => setStockStep('menu')}
-                icon={
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L4 7m3-3l3 3M17 8v12m0 0l3-3m-3 3l-3-3" />
-                  </svg>
-                }
-              />
-              <ActionCard
-                label="Imprimir"
-                hint="Lista y etiquetas"
-                onClick={() => setPrintStep('menu')}
-                icon={
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M3 5.5A2.5 2.5 0 015.5 3h4.379a2 2 0 011.414.586l8.621 8.621a2 2 0 010 2.828l-4.879 4.879a2 2 0 01-2.828 0L3.586 11.293A2 2 0 013 9.879V5.5z" />
-                  </svg>
-                }
-              />
-            </div>
-          </div>
-
-          {/* Buscador en su propia tarjeta de vidrio, separado de la hoja de la
-              lista (S16): es el mismo estilo que el de /ventas. */}
-          <div className="mt-4 px-3">
-            <div className="rounded-2xl glass-strong px-4 py-3">
-              <div className="relative w-full">
-                <svg
-                  className="w-5 h-5 text-ink-muted absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  aria-hidden="true"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-                </svg>
-                <input
-                  type="text"
-                  placeholder="Buscar producto..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full min-h-[44px] pl-12 pr-4 py-3 bg-surface-soft rounded-xl text-base text-ink placeholder-ink-soft focus:outline-none focus:ring-2 focus:ring-accent/30 touch-manipulation"
-                  aria-label="Buscar producto"
-                  autoComplete="off"
-                />
-              </div>
-            </div>
-          </div>
+    <AppShell {...shellProps}>
+      {/* Fila del encabezado del kit (`.main-head`): título y recuentos a la
+          izquierda; buscador y acción primaria a la derecha (`.head-actions`).
+          El título grande se pinta acá desde `md`; en el celular lo lleva la
+          barra cacao, con el mismo resumen adentro. */}
+      <div data-inventario-head className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="hidden font-display text-[34px] leading-tight text-ink md:block">
+            Inventario
+          </h1>
+          {/* Recuentos reales del catálogo cargado: no hay número inventado. En
+              el celular esta línea va adentro de la barra cacao (el kit). */}
+          <p className="hidden text-sm text-ink-muted md:mt-1 md:block">
+            {resumen}
+          </p>
         </div>
+        <div className="flex w-full flex-wrap items-center gap-2.5 md:w-auto">
+          {/* Píldora de búsqueda: la lupa va adentro, como en el kit. */}
+          <div className="flex min-h-[44px] w-full items-center gap-2 rounded-full border-[1.5px] border-hairline bg-surface px-3.5 focus-within:ring-2 focus-within:ring-accent/30 md:w-[280px]">
+            <svg
+              className="h-[18px] w-[18px] shrink-0 text-ink-muted"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+            </svg>
+            <input
+              type="search"
+              placeholder="Buscar producto..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="min-h-[44px] w-full min-w-0 bg-transparent text-base text-ink placeholder-ink-soft outline-none"
+              aria-label="Buscar producto"
+              autoComplete="off"
+            />
+          </div>
+          {/* Acción primaria del kit: el mismo nodo que en el celular flota
+              abajo a la derecha, acá queda inline al lado del buscador. Uno
+              solo, no dos: un duplicado rompe el acceso por `aria-label`. */}
+          <AddProductButton
+            open={altaStep !== null}
+            onOpenChange={(abierto) => setAltaStep(abierto ? 'menu' : null)}
+            onSuccess={handleProductCreated}
+          />
+        </div>
+      </div>
 
-        <div className="glass border-t border-white/80 rounded-t-[2.5rem] -mt-12 px-5 pt-6 pb-8 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
+      {/* Panel del kit: superficie blanca, borde de 1 px y radio de 18 px. */}
+      <section data-inventario-panel className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
 
-        {/* Phase 3: branch + category filters (the BranchSelector above keeps the
-            HU2 single-branch view; this adds the category filter and reflects the
-            combined selection via getProductsWithBranchStock). */}
-        <div className="mb-4">
+        {/* Fila de filtros del kit (`.filtros-sis`): la sucursal que estaba en el
+            encabezado abre la fila, y el conmutador de stock bajo cierra. */}
+        <div className="mb-3.5">
           <InventoryFilters
-            categories={itemKind === 'prenda' ? prendaCategories : categories}
-            selectedCategoryId={selectedCategoryId}
-            onFilterChange={(cId) => {
-              setSelectedCategoryId(cId);
-            }}
-            itemKind={itemKind}
-            onItemKindChange={(kind) => {
-              setItemKind(kind);
-              // Las categorías de producto y de prenda son listas distintas:
-              // una selección de la anterior no significa nada en la nueva.
-              setSelectedCategoryId(null);
-            }}
+            branchFilter={
+              <BranchFilterDropdown
+                selectedId={branchId}
+                onValueChange={setBranchId}
+              />
+            }
+            categories={categoryOptions}
+            selectedCategory={selectedCategory}
+            onCategoryChange={setSelectedCategory}
             sortBy={sortBy}
             onSortChange={setSortBy}
+            showOnlyLowStock={showOnlyLowStock}
+            onLowStockChange={setShowOnlyLowStock}
+            lowStockCount={stats.lowStock}
           />
         </div>
 
@@ -452,120 +413,61 @@ export default function InventarioPage() {
           searchActive={search.trim() !== ''}
           categories={categories}
           sortBy={sortBy}
+          showOnlyLowStock={showOnlyLowStock}
           onViewMovements={(product) => {
             setSelectedProductForMovements(product);
             setMovementsModalOpen(true);
           }}
         />
 
-        </div>
+      </section>
 
-        {/* Paso 1 de los dos accesos (S4): acá se elige qué se va a hacer. */}
-        <OptionsMenuModal
-          open={stockStep === 'menu'}
-          title="Stock"
-          options={OPCIONES_STOCK}
-          onClose={() => setStockStep(null)}
-          onPick={handleStockPick}
+      {/* Movements Modal */}
+      {selectedProductForMovements && (
+        <MovementsModal
+          product={selectedProductForMovements}
+          branchId={branchId}
+          isOpen={movementsModalOpen}
+          onClose={() => {
+            setMovementsModalOpen(false);
+            setSelectedProductForMovements(null);
+          }}
         />
-        <OptionsMenuModal
-          open={printStep === 'menu'}
-          title="Imprimir"
-          options={OPCIONES_IMPRIMIR}
-          onClose={() => setPrintStep(null)}
-          onPick={(id) => setPrintStep(id as PrintStep)}
-        />
+      )}
 
-        {/* Wizard de etiquetas de precio (S3/S6) */}
-        <LabelSelector
-          isOpen={printStep === 'etiquetas'}
-          onClose={() => setPrintStep(null)}
+      {/* Al paso previo del alta lo abre la acción primaria del encabezado; los
+          modales de cada camino viven acá. Scrim propio z-[60] de cada modal,
+          SIN wrapper z-[70]: la píldora (z-40) queda cubierta por el scrim. */}
+      <OptionsMenuModal
+        open={altaStep === 'menu'}
+        title="Nuevo producto"
+        subtitle="¿Cuántos productos vas a cargar?"
+        options={OPCIONES_ALTA}
+        onClose={() => setAltaStep(null)}
+        onPick={(id) => setAltaStep(id as AltaStep)}
+      />
+      {altaStep === 'unico' && (
+        <ProductForm
+          product={null}
           branches={branches}
-        />
-        
-        {/* Movements Modal */}
-        {selectedProductForMovements && (
-          <MovementsModal
-            product={selectedProductForMovements}
-            branchId={branchId}
-            isOpen={movementsModalOpen}
-            onClose={() => {
-              setMovementsModalOpen(false);
-              setSelectedProductForMovements(null);
-            }}
-          />
-        )}
-
-        {/* Move Stock Modal (Phase 3) */}
-        {stockStep === 'mover' && (
-          <MoveStockModal
-            open
-            onClose={() => setStockStep(null)}
-            productId={0}
-            branches={branches}
-            onConfirm={bumpReloadKey}
-          />
-        )}
-
-        {/* Entrada/salida de stock por lote: la forma auditable de corregir
-            stock (hermana de Mover Stock, que mueve entre dos sucursales). */}
-        {stockStep === 'ajuste' && (
-          <StockAdjustmentModal
-            open
-            onClose={() => setStockStep(null)}
-            branches={branches}
-            onConfirm={bumpReloadKey}
-          />
-        )}
-
-        {/* Export Wizard (Phase 3.5) */}
-        {printStep === 'exportar' && (
-          <ExportWizard
-            open
-            onClose={() => setPrintStep(null)}
-            branches={branches}
-          />
-        )}
-
-        {/* FAB crear producto (Fase 1 unificar productos): scrim propio z-[60]
-            de cada modal, SIN wrapper z-[70]. El FAB (z-40) queda cubierto por
-            el scrim. El paso previo elige un producto o varios (S5). */}
-        <AddProductButton
-          open={altaStep !== null}
-          onOpenChange={(abierto) => setAltaStep(abierto ? 'menu' : null)}
           onSuccess={handleProductCreated}
-        />
-        <OptionsMenuModal
-          open={altaStep === 'menu'}
-          title="Nuevo producto"
-          subtitle="¿Cuántos productos vas a cargar?"
-          options={OPCIONES_ALTA}
           onClose={() => setAltaStep(null)}
-          onPick={(id) => setAltaStep(id as AltaStep)}
         />
-        {altaStep === 'unico' && (
-          <ProductForm
-            product={null}
-            branches={branches}
-            onSuccess={handleProductCreated}
-            onClose={() => setAltaStep(null)}
-          />
-        )}
-        {altaStep === 'masivo' && (
-          <BulkProductForm
-            branches={branches}
-            onSuccess={handleProductCreated}
-            onClose={() => setAltaStep(null)}
-          />
-        )}
-        {altaStep === 'prenda' && (
-          <PrendaForm
-            branches={branches}
-            onSuccess={handleProductCreated}
-            onClose={() => setAltaStep(null)}
-          />
-        )}
-      </main>
-    </div>
+      )}
+      {altaStep === 'masivo' && (
+        <BulkProductForm
+          branches={branches}
+          onSuccess={handleProductCreated}
+          onClose={() => setAltaStep(null)}
+        />
+      )}
+      {altaStep === 'prenda' && (
+        <PrendaForm
+          branches={branches}
+          onSuccess={handleProductCreated}
+          onClose={() => setAltaStep(null)}
+        />
+      )}
+    </AppShell>
   );
 }

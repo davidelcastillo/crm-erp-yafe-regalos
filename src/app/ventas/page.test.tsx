@@ -8,7 +8,7 @@
  *   acción de caja que abre un menú de pasos.
  * - S2: mientras carga, la página muestra la forma de su encabezado.
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 jest.mock("../actions/product", () => ({
   getProducts: jest.fn(async () => ({ success: true, data: [] })),
@@ -54,32 +54,70 @@ const esperarCarga = async () =>
   waitFor(() => expect(screen.queryByText("Cargando ventas...")).not.toBeInTheDocument());
 
 describe("Ventas: un solo acceso a la caja (S4)", () => {
-  it("no deja «Cerrar caja» suelto y abre el menú de pasos con la acción «Caja»", async () => {
+  it("la tarjeta «Caja» del celular abre el menú de pasos y nada queda suelto en el sidebar", async () => {
     render(<VentasPage />);
     await esperarCarga();
 
-    // Dos controles «Caja» porque cada layout tiene el suyo (tarjeta en celular,
-    // botón en la barra de escritorio): es la misma acción, no dos funcionalidades.
-    const accesos = screen.getAllByRole("button", { name: /^Caja/ });
-    expect(accesos).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /Cerrar caja/i })).not.toBeInTheDocument();
+    // El submenú de Ventas en escritorio lista los dos pasos, sin íconos (S6).
+    expect(screen.getByRole("button", { name: "Movimientos de caja" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cierres de caja" })).toBeInTheDocument();
 
-    fireEvent.click(accesos[0]);
+    fireEvent.click(screen.getByRole("button", { name: /^Caja/ }));
 
     expect(await screen.findByRole("dialog", { name: "Caja" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Movimientos de caja/ })).toBeInTheDocument();
   });
 
   it("al elegir el paso de cierre abre el modal de cierre y no deja dos diálogos", async () => {
     render(<VentasPage />);
     await esperarCarga();
 
-    fireEvent.click(screen.getAllByRole("button", { name: /^Caja/ })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /^Caja/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Cerrar caja/ }));
 
     const cierre = await screen.findByRole("dialog", { name: "Cerrar caja" });
     expect(cierre).toHaveAttribute("aria-modal", "true");
     expect(screen.queryByRole("dialog", { name: "Caja" })).not.toBeInTheDocument();
+  });
+
+  it("el submenú de la cáscara abre el modal de movimientos en un paso", async () => {
+    render(<VentasPage />);
+    await esperarCarga();
+
+    fireEvent.click(screen.getByRole("button", { name: "Movimientos de caja" }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    // No pasa por el menú intermedio de pasos: el submenú ya eligió el paso.
+    expect(screen.queryByRole("dialog", { name: "Caja" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Ventas: cáscara compartida con /inventario (S2/S4)", () => {
+  it("marca «Ventas» como la sección activa del sidebar, y solo esa", async () => {
+    render(<VentasPage />);
+    await esperarCarga();
+
+    expect(screen.getByRole("link", { name: "Ventas" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    const otras = screen.getAllByRole("link", {
+      name: /^(Dashboard|Compras|Pedidos|Inventario|Reportes)$/,
+    });
+    expect(otras).toHaveLength(5);
+    expect(otras.filter((n) => n.getAttribute("aria-current") === "page")).toHaveLength(0);
+  });
+
+  it("los accesos de caja del menú ☰ abren su paso y cierran la barra", async () => {
+    render(<VentasPage />);
+    await esperarCarga();
+
+    fireEvent.click(screen.getByLabelText("Abrir menú"));
+    const menu = screen.getByLabelText("Menú de Ventas");
+    fireEvent.click(within(menu).getByRole("button", { name: "Movimientos de caja" }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Menú de Ventas")).toBeNull();
   });
 });
 
@@ -88,6 +126,14 @@ describe("Ventas: esqueleto del encabezado (S2)", () => {
     const { container } = render(<VentasPage />);
 
     expect(screen.getByText("Cargando ventas...")).toBeInTheDocument();
+    // La cáscara está montada desde el primer frame (S3): el ítem activo del
+    // sidebar y el acceso «Caja» del submenú ya existen en carga.
+    expect(screen.getByRole("link", { name: "Ventas" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    expect(screen.getByRole("button", { name: "Movimientos de caja" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cierres de caja" })).toBeInTheDocument();
     // La forma del encabezado: píldora, banda de acciones y buscador, con las
     // medidas de la página real. Sin esto, la hoja salta al terminar la carga.
     const esqueleto = (altura: string) =>
@@ -98,7 +144,10 @@ describe("Ventas: esqueleto del encabezado (S2)", () => {
 
     await esperarCarga();
 
-    expect(screen.getByRole("heading", { level: 1, name: "Ventas" })).toBeInTheDocument();
+    // Dos `h1` con el mismo nombre: el de la barra cacao del celular y el de la
+    // fila de escritorio, igual que /inventario (cáscara compartida). El menú ☰
+    // cerrado no agrega otro.
+    expect(screen.getAllByRole("heading", { level: 1, name: "Ventas" })).toHaveLength(2);
     expect(container.querySelector("[aria-hidden='true'] .animate-pulse")).toBeNull();
   });
 });

@@ -4,11 +4,17 @@ import { useMemo, useState } from "react";
 import { Customer } from "@prisma/client";
 import { ClienteCard } from "./ClienteCard";
 import { Reveal } from "@/components/ui/Reveal";
+import { formatearMonto, formatearNumero } from "@/lib/format";
 
 interface ClientesListProps {
   initialCustomers: Customer[];
 }
 
+/**
+ * Panel blanco de `/clientes` (T3, R1): abre con la fila de filtros —acá el
+ * buscador— y sigue con los totales y la lista. El buscador vive acá porque la
+ * página es un Server Component, así que la búsqueda no puede subir más arriba.
+ */
 export function ClientesList({ initialCustomers }: ClientesListProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [customers] = useState<Customer[]>(initialCustomers);
@@ -35,56 +41,64 @@ export function ClientesList({ initialCustomers }: ClientesListProps) {
   }, [customers]);
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Buscador con su propia tarjeta de vidrio, antes de las cards: el estado
-          de la búsqueda vive acá porque /clientes es un Server Component, así que
-          no se puede subir a la banda sin volverlo cliente (S16). */}
-      <div className="mb-4 rounded-2xl glass-strong px-4 py-3">
+    <section
+      data-panel-clientes
+      className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5"
+    >
+      {/* Fila de filtros del panel: el buscador, con el borde de control del kit
+          y 16 px de fuente para que iOS no haga zoom al enfocar. */}
+      <div className="mb-3.5">
         <div className="relative w-full">
           <svg
-            className="w-5 h-5 text-ink-muted absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
             aria-hidden="true"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+            <path d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
           </svg>
           <input
             type="text"
             placeholder="Buscar por nombre o apellido..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            /* 16px de fuente: por debajo de eso iOS hace zoom al enfocar el input. */
-            className="w-full min-h-[44px] pl-12 pr-4 py-3 bg-surface-soft rounded-xl text-base text-ink placeholder-ink-soft focus:outline-none focus:ring-2 focus:ring-accent/30 touch-manipulation"
+            className="min-h-11 w-full rounded-xl border-[1.5px] border-border-gray bg-surface py-2 pl-11 pr-3.5 text-base text-ink placeholder:text-ink-muted focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-hidden touch-manipulation"
             aria-label="Buscar por nombre o apellido"
             autoComplete="off"
           />
         </div>
       </div>
 
-      {/* Stats */}
+      {/* Totales: tiles sobre la crema hundida del kit, sin vidrio. */}
       <div className="grid grid-cols-3 gap-2">
-        <div className="glass rounded-xl border border-hairline-soft p-3 text-center">
-          <div className="text-xl font-bold text-ink">{stats.total}</div>
+        <div className="rounded-2xl bg-surface-inset p-3 text-center">
+          <div className="font-semibold tabular-nums text-lg text-ink">
+            {formatearNumero(stats.total)}
+          </div>
           <div className="text-xs text-ink-muted">Clientes</div>
         </div>
-        <div className="glass rounded-xl border border-hairline-soft p-3 text-center">
-          <div className="text-xl font-bold text-warning">{stats.withDebt}</div>
+        <div className="rounded-2xl bg-surface-inset p-3 text-center">
+          <div className="font-semibold tabular-nums text-lg text-warning">
+            {formatearNumero(stats.withDebt)}
+          </div>
           <div className="text-xs text-ink-muted">Con deuda</div>
         </div>
-        <div className="glass rounded-xl border border-hairline-soft p-3 text-center">
-          <div className="text-xl font-bold text-negative">
-            ${stats.totalDebt.toFixed(0)}
+        <div className="rounded-2xl bg-surface-inset p-3 text-center">
+          <div className="truncate font-semibold tabular-nums text-lg text-negative">
+            {formatearMonto(stats.totalDebt)}
           </div>
           <div className="text-xs text-ink-muted">Total</div>
         </div>
       </div>
 
       {/* List */}
-      <div className="flex flex-col gap-3">
+      <div className="mt-4 flex flex-col gap-3">
         {filteredCustomers.length === 0 ? (
-          <div className="glass rounded-2xl border border-hairline-soft text-center py-8 text-ink-muted">
+          <div className="rounded-2xl border border-hairline px-4 py-8 text-center text-ink-muted">
             {searchTerm
               ? "No se encontraron clientes"
               : "No hay clientes aún. Toca + para agregar uno."}
@@ -97,6 +111,6 @@ export function ClientesList({ initialCustomers }: ClientesListProps) {
           ))
         )}
       </div>
-    </div>
+    </section>
   );
 }

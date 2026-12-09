@@ -1,6 +1,7 @@
 // src/app/ventas/page.tsx
 'use client';
 
+import Link from "next/link";
 import { getProducts } from '../actions/product';
 import { getSales } from '../actions/sale';
 import { getBranchOptions } from '../actions/branch';
@@ -8,17 +9,16 @@ import { SalesList } from './components/SalesList';
 import { AddSaleButton } from './components/AddSaleButton';
 import { CashMovementsModal } from './components/CashMovementsModal';
 import { CashCloseModal } from './components/CashCloseModal';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { OptionsMenuModal, type MenuOption } from '@/components/ui/OptionsMenuModal';
 import { ActionCard } from '@/components/ui/ActionCard';
 import { Spinner } from '@/components/ui/Spinner';
 import { CardSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { BranchSelector } from '@/components/ui/BranchSelector';
+import { AppShell, CLASE_MENU } from '@/components/ui/AppShell';
 import { useBranch } from '@/lib/context/BranchContext';
-import Link from 'next/link';
 import { useReloadKey } from '@/lib/hooks/useReloadKey';
+import { formatearNumero } from '@/lib/format';
 import { useEffect, useState } from 'react';
-import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 
 /** Paso del acceso único a la caja (S4): el menú o ya una de sus acciones. */
 type CashStep = 'menu' | 'movimientos' | 'cierre';
@@ -33,28 +33,28 @@ const PAGE_SIZE = 20;
 const DEBOUNCE_MS = 300;
 
 /**
- * Carga: la banda de marca, la forma del encabezado y la hoja con la forma de la
- * lista que va a llegar, en el mismo orden y con las mismas medidas que la
- * página, para que no salte al terminar (S2).
+ * Carga: la forma de la fila de encabezado y la de la lista que va a llegar,
+ * con las mismas medidas que la página, para que no salte al terminar (S2). Va
+ * adentro de la misma cáscara que el estado cargado, así el sidebar y el
+ * submenú están desde el primer frame (S3); la barra cacao del celular la pinta
+ * la cáscara con el resumen «Cargando…».
  */
 const VentasLoading = () => (
-  <div className="min-h-screen bg-surface pb-20">
-    <div className="pb-16 brand-gradient">
-      <div className="px-3 pt-6" aria-hidden="true">
-        <Skeleton className="h-[60px] rounded-2xl" />
-        <Skeleton className="mt-4 h-[72px] rounded-2xl" />
-        <Skeleton className="mt-4 h-[68px] rounded-2xl" />
-      </div>
+  <>
+    <div aria-hidden="true">
+      <Skeleton className="h-[60px] rounded-2xl" />
+      <Skeleton className="mt-4 h-[72px] rounded-2xl" />
+      <Skeleton className="mt-4 h-[68px] rounded-2xl" />
     </div>
-    <div className="glass rounded-t-[2.5rem] -mt-12 px-5 pt-8">
+    <section className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
       <Spinner label="Cargando ventas..." />
       <div className="mt-6 space-y-4">
         <CardSkeleton />
         <CardSkeleton />
         <CardSkeleton />
       </div>
-    </div>
-  </div>
+    </section>
+  </>
 );
 
 type BranchOption = { id: number; name: string };
@@ -77,12 +77,6 @@ export default function VentasPage() {
   const [branches, setBranches] = useState<BranchOption[]>([]);
   // Un solo acceso a la caja (S4): abre el menú y desde ahí el paso elegido.
   const [cashStep, setCashStep] = useState<CashStep | null>(null);
-  // Movimiento de la página: el encabezado se mueve solo, y el fondo de marca se
-  // retira cuando la hoja lo tapa. Con movimiento reducido queda quieto.
-  const { scrollY } = useScroll();
-  const headerY = useTransform(scrollY, [0, 160], [0, 16]);
-  const brandOpacity = useTransform(scrollY, [0, 140], [1, 0.45]);
-  const reduceMotion = useReducedMotion();
 
   // Las sucursales se cargan una vez: las necesita el modal de caja.
   useEffect(() => {
@@ -162,88 +156,115 @@ export default function VentasPage() {
     setLoadingMore(false);
   };
 
+  // Resumen honesto de la barra cacao: el total que devolvió la consulta.
+  const resumen = `${formatearNumero(total)} ${total === 1 ? 'venta registrada' : 'ventas registradas'}`;
+
+  // Las props de la cáscara son las mismas en carga y en cargado (S4): lo único
+  // que cambia es el resumen, para no mostrar «0 ventas» mientras se pide.
+  const shellProps = {
+    title: "Ventas",
+    summary: loading ? "Cargando…" : resumen,
+    activeHref: "/ventas",
+    sectionActions: {
+      "/ventas": [
+        { label: "Movimientos de caja", onClick: () => setCashStep("movimientos") },
+        { label: "Cierres de caja", href: "/ventas/cierres" },
+      ],
+    },
+    menuItems: (
+      <>
+        <button
+          type="button"
+          onClick={() => setCashStep("movimientos")}
+          className={CLASE_MENU}
+        >
+          Movimientos de caja
+        </button>
+        <Link href="/ventas/cierres" className={CLASE_MENU}>
+          Cierres de caja
+        </Link>
+      </>
+    ),
+  };
+
   if (loading) {
-    return <VentasLoading />;
+    return (
+      <AppShell {...shellProps}>
+        <VentasLoading />
+      </AppShell>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-surface pb-20 relative">
-      <main className="">
-        <div className="relative isolate pb-16">
-          {/* El degradé de marca es una capa de fondo: se retira al hacer scroll
-              (S10), pero los botones, el selector y el buscador no se tocan. */}
-          <motion.div
-            className="brand-gradient pointer-events-none absolute inset-0"
-            aria-hidden="true"
-            style={reduceMotion ? undefined : { opacity: brandOpacity }}
-          />
-
-          <motion.div style={reduceMotion ? undefined : { y: headerY }}>
-            <PageHeader
-              title="Ventas"
-              right={
-                <BranchSelector
-                  block
-                  onChange={(id) => setBranchId(id)}
-                  label="Filtrar por sucursal"
-                />
-              }
-              actions={
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setCashStep('menu')}
-                    className="btn btn-primary"
-                  >
-                    Caja
-                  </button>
-                </>
-              }
-            />
-          </motion.div>
-
-          {/* Acciones de la pagina: en su propio div, como el del buscador, con el
-              fondo de marca a la vista. En desktop pasan a la barra. */}
-          <div className="mt-4 px-3 md:hidden">
-            <div className="flex gap-3">
-              {/* Pedidos vive en el BottomNav (pedido del dueño): sin atajo acá. */}
-              <ActionCard
-                label="Caja"
-                hint="Movimientos y cierre"
-                onClick={() => setCashStep('menu')}
-                icon={
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <rect x="2.5" y="6.5" width="19" height="11" rx="2" strokeWidth={2} />
-                    <circle cx="12" cy="12" r="2.5" strokeWidth={2} />
-                    <path strokeLinecap="round" strokeWidth={2} d="M6.5 12h.01M17.5 12h.01" />
-                  </svg>
-                }
-              />
-            </div>
+    <>
+      <AppShell {...shellProps}>
+        {/* Fila del encabezado del kit (`.main-head`): título y resumen a la
+            izquierda; buscador a la derecha. El título grande se pinta acá
+            desde `md`; en el celular lo lleva la barra cacao. */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="hidden font-display text-[34px] leading-tight text-ink md:block">
+              Ventas
+            </h1>
+            <p className="hidden text-sm text-ink-muted md:mt-1 md:block">{resumen}</p>
           </div>
-
-          {/* Buscador: su propio div, separado del encabezado. */}
-          <div className="mt-4 px-3">
-            <div className="rounded-2xl glass-strong px-4 py-3">
-              <div className="relative w-full">
-                <svg className="w-5 h-5 text-ink-muted absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-                </svg>
-                <input
-                  type="text"
-                  placeholder="Buscar producto..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full min-h-[44px] pl-12 pr-4 py-3 bg-surface-soft rounded-xl text-base text-ink placeholder-ink-soft focus:outline-none focus:ring-2 focus:ring-accent/30 touch-manipulation"
-                  aria-label="Buscar producto"
-                  autoComplete="off"
-                />
-              </div>
+          <div className="flex w-full flex-wrap items-center gap-2.5 md:w-auto">
+            {/* Píldora de búsqueda: la lupa va adentro, como en el kit. */}
+            <div className="flex min-h-[44px] w-full items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 focus-within:ring-2 focus-within:ring-accent/30 md:w-[280px]">
+              <svg
+                className="h-[18px] w-[18px] shrink-0 text-ink-muted"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                aria-hidden="true"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+              </svg>
+              <input
+                type="search"
+                placeholder="Buscar producto..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="min-h-[44px] w-full min-w-0 bg-transparent text-base text-ink placeholder-ink-soft outline-none"
+                aria-label="Buscar producto"
+                autoComplete="off"
+              />
             </div>
           </div>
         </div>
 
-        <div className="glass border-t border-white/80 rounded-t-[2.5rem] -mt-12 px-5 pt-8 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
+        {/* Acciones de la página en celular: en escritorio viven en la barra
+            cacao lateral. */}
+        <div className="md:hidden" role="group" aria-label="Acciones de la página">
+          <div className="flex gap-3">
+            <ActionCard
+              label="Caja"
+              hint="Movimientos y cierre"
+              tone="cacao"
+              onClick={() => setCashStep('menu')}
+              icon={
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <rect x="2.5" y="6.5" width="19" height="11" rx="2" strokeWidth={2} />
+                  <circle cx="12" cy="12" r="2.5" strokeWidth={2} />
+                  <path strokeLinecap="round" strokeWidth={2} d="M6.5 12h.01M17.5 12h.01" />
+                </svg>
+              }
+            />
+          </div>
+        </div>
+
+        {/* Panel del kit: superficie blanca, borde de 1 px y radio de 18 px. */}
+        <section className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
+          {/* Fila de filtros del kit (`.filtros-sis`): la sucursal que estaba en
+              el encabezado abre el panel, igual que en /inventario. */}
+          <div className="mb-3.5">
+            <BranchSelector
+              block
+              onChange={(id) => setBranchId(id)}
+              label="Filtrar por sucursal"
+            />
+          </div>
+
           {sales.length === 0 ? (
             <div className="text-center py-12">
               <div className="w-16 h-16 mx-auto mb-4 rounded-full flex items-center justify-center">
@@ -279,8 +300,8 @@ export default function VentasPage() {
               )}
             </>
           )}
-        </div>
-      </main>
+        </section>
+      </AppShell>
       <AddSaleButton products={products} onSuccess={bump} />
       <OptionsMenuModal
         open={cashStep === 'menu'}
@@ -302,6 +323,6 @@ export default function VentasPage() {
         branches={branches}
         onConfirm={bump}
       />
-    </div>
+    </>
   );
 }

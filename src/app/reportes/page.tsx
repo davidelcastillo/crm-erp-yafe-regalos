@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { getReportes } from "@/app/actions/reportes";
-import { BrandBand } from "@/components/ui/BrandBand";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { AppShell } from "@/components/ui/AppShell";
 import { toLocalDateKey, toShortLabel } from "@/lib/dates";
 import { FiltrosReporte } from "./components/FiltrosReporte";
 import { PERIODOS, type Periodo } from "@/lib/periodos-reporte";
@@ -9,12 +8,16 @@ import { PERIODOS, type Periodo } from "@/lib/periodos-reporte";
 export const dynamic = "force-dynamic";
 
 /**
- * `/reportes`, calcada de `polkalinas-html/sistema/reportes.html`: es la única
- * pantalla donde se ven costos y ganancias, y donde las ventas se abren por
- * estilo (esa dimensión no estaba en el mockup).
+ * `/reportes`, con la disposición del v2 (`polkalinas-sistema-v2/reportes.html`)
+ * sobre la cáscara cacao: es la única pantalla donde se ven costos y ganancias,
+ * y donde las ventas se abren por estilo (esa dimensión no estaba en el mockup).
  *
  * El período y la sucursal viven en la URL, así que la página es un Server
  * Component: `?periodo=mes|anterior|tres&sucursal=<id>`.
+ *
+ * Del archivo del v2 no entran los bloques que esta página no puede sostener con
+ * los datos que ya pide: exportar/imprimir, «Cómo te pagan», «Lo más vendido»,
+ * «Por sucursal», «Prendas quietas» ni las ferias de «Eventos» (S17).
  */
 
 type Fila = { total: number; unidades: number };
@@ -67,9 +70,10 @@ const rangoDe = (periodo: Periodo) => {
   return { desde: dia(periodo === "tres" ? 2 : 0, 1), hasta: toLocalDateKey(hoy) };
 };
 
+/** Panel del kit: `flex flex-col` para que el gráfico estire su alto. */
 const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="min-w-0 rounded-[18px] border border-hairline bg-surface p-5">
-    <h2 className="mb-3 text-[17px] font-semibold text-ink">{title}</h2>
+  <section className="flex min-w-0 flex-col rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
+    <h2 className="mb-3 truncate font-display text-xl italic text-ink">{title}</h2>
     {children}
   </section>
 );
@@ -91,17 +95,20 @@ const Kpi = ({
   nota?: string;
   rojo?: boolean;
 }) => (
-  <div className="min-w-0 rounded-[18px] border border-hairline bg-surface p-4">
-    <span className="block text-[13px] text-ink-muted">{label}</span>
-    <b
-      className={`block py-1.5 text-2xl font-semibold sm:text-3xl ${rojo ? "text-accent" : "text-ink"}`}
+  <div className="min-w-0 rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
+    <p className="truncate text-[13px] text-ink-muted">{label}</p>
+    <p
+      className={`mt-1.5 truncate font-display text-[23px] leading-none tabular-nums md:text-[32px] ${rojo ? "text-accent" : "text-ink"}`}
     >
       {valor}
-    </b>
-    <small className="block text-xs text-ink-muted">{detalle}</small>
-    {nota && <small className="mt-1 block text-xs text-ink-muted">{nota}</small>}
+    </p>
+    <p className="mt-2 flex truncate text-xs text-ink-muted">{detalle}</p>
+    {nota && <p className="mt-1 text-xs text-ink-muted">{nota}</p>}
   </div>
 );
+
+/** Dos columnas del kit: el gráfico manda (`1.6fr`) y el panel angosto lo acompaña. */
+const FILA_GRAFICOS = "grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] md:gap-5";
 
 const Semanas = ({ semanas }: { semanas: Reportes["semanas"] }) => {
   if (semanas.length === 0) return <Vacio>Todavía no hay ventas en el período.</Vacio>;
@@ -110,7 +117,7 @@ const Semanas = ({ semanas }: { semanas: Reportes["semanas"] }) => {
 
   return (
     <div
-      className="flex h-[180px] items-end gap-4 pt-2.5"
+      className="flex min-h-52 flex-1 items-end gap-1.5 pt-2 md:gap-3"
       role="img"
       aria-label={`Ventas por semana: la semana más alta fue ${plata(pico)}`}
     >
@@ -120,10 +127,10 @@ const Semanas = ({ semanas }: { semanas: Reportes["semanas"] }) => {
           className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"
         >
           <i
-            className={`block w-full max-w-16 rounded-t-[10px] ${semana.total === pico ? "bg-accent" : "bg-ink"}`}
+            className={`block w-full max-w-9 rounded-t-[8px] rounded-b-[3px] ${semana.total === pico ? "bg-accent" : "bg-ink"}`}
             style={{ height: `${pico > 0 ? Math.max(2, (semana.total / pico) * 100) : 0}%` }}
           />
-          <span className="text-xs text-ink-muted">Sem {indice + 1}</span>
+          <span className="text-[11px] text-ink-muted">Sem {indice + 1}</span>
         </div>
       ))}
     </div>
@@ -148,7 +155,7 @@ const Barras = ({
             <span className="min-w-0 break-words">{fila.label}</span>
             <b className="shrink-0">{formato(fila.total)}</b>
           </div>
-          <div className="h-2.5 rounded-full bg-surface-strong" aria-hidden="true">
+          <div className="h-2.5 rounded-full bg-surface-inset" aria-hidden="true">
             <i
               className="block h-full rounded-full bg-ink"
               style={{
@@ -166,25 +173,21 @@ const Barras = ({
 const Clientas = ({ clientas }: { clientas: Reportes["topClientas"] }) => {
   if (clientas.length === 0) return <Vacio>Todavía no hay compras de clientas.</Vacio>;
 
-  const celda = "border-b border-hairline px-2.5 py-2.5 text-sm";
+  const celda = "border-b border-hairline px-2.5 py-3 text-sm";
+  // Encabezado del kit: versalitas de 12 px sobre la línea del borde.
+  const th = (align: "left" | "right") =>
+    `border-b border-hairline pb-2 text-xs font-semibold uppercase tracking-[.08em] text-ink-muted text-${align}`;
 
   return (
     <>
+      {/* En el celular la tabla se va: cada clienta es una tarjeta. */}
       <table className="hidden w-full border-collapse sm:table">
         <thead>
           <tr>
-            <th scope="col" className="border-b border-hairline px-2.5 py-3 text-left text-xs uppercase tracking-[0.08em] text-ink-muted">
-              Clienta
-            </th>
-            <th scope="col" className="border-b border-hairline px-2.5 py-3 text-right text-xs uppercase tracking-[0.08em] text-ink-muted">
-              Compras
-            </th>
-            <th scope="col" className="border-b border-hairline px-2.5 py-3 text-right text-xs uppercase tracking-[0.08em] text-ink-muted">
-              Total
-            </th>
-            <th scope="col" className="border-b border-hairline px-2.5 py-3 text-left text-xs uppercase tracking-[0.08em] text-ink-muted">
-              Última
-            </th>
+            <th scope="col" className={th("left")}>Clienta</th>
+            <th scope="col" className={th("right")}>Compras</th>
+            <th scope="col" className={th("right")}>Total</th>
+            <th scope="col" className={th("left")}>Última</th>
           </tr>
         </thead>
         <tbody>
@@ -243,120 +246,111 @@ export default async function ReportesPage({
   // así que su tipo inferido es un índice y no la forma que consume la página.
   const reportes = resultado.success ? (resultado.data as unknown as Reportes) : null;
 
+  // Resumen honesto de la barra cacao: la cifra que la página ya calcula.
+  const resumen = reportes
+    ? `${plata(reportes.kpis.ingresos)} en ${plural(reportes.kpis.ventas, "venta", "ventas")}`
+    : "Sin datos del período";
+
   return (
-    <div className="min-h-screen bg-surface pb-24">
-      <BrandBand
-        header={
-          <PageHeader
-            title="Clientas y reportes"
-            right={
-              /* Bloque propio y separado del título: en el celular baja a su
-                 línea con un separador, y en escritorio la fila se alinea abajo
-                 para que el label del selector no deje los tabs colgando. */
-              <div
-                data-testid="reportes-filtros"
-                className="flex w-full flex-col gap-2 border-t border-hairline-soft pt-3 md:w-auto md:border-0 md:pt-0 [&>div]:w-full [&>div]:justify-center md:[&>div]:w-auto md:[&>div]:items-end md:[&>div]:gap-3"
-              >
-                <FiltrosReporte periodo={periodo} sucursal={sucursal} />
-              </div>
-            }
-          />
-        }
-      />
-
-      <main className="glass -mt-12 flex flex-col gap-3 rounded-t-[2.5rem] px-4 pt-6 pb-8 md:gap-5 md:px-8 md:pt-8">
+    <AppShell title="Reportes" summary={resumen} activeHref="/reportes">
+      {/* Encabezado del kit en escritorio; en el celular el título y el resumen
+          los lleva la barra cacao de la cáscara. */}
+      <div className="hidden md:block">
+        <h1 className="font-display text-[34px] italic leading-tight text-ink">Reportes</h1>
         <p className="mt-1 text-sm text-ink-muted">Solo la dueña ve costos y ganancias</p>
+      </div>
 
-        {!reportes ? (
-          <p className="text-sm text-ink-muted">
-            No se pudieron cargar los reportes. Probá de nuevo.
-          </p>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
-              <Kpi
-                label="Ingresos"
-                valor={plata(reportes.kpis.ingresos)}
-                detalle={plural(reportes.kpis.ventas, "venta", "ventas")}
-              />
-              <Kpi
-                label="Costo de mercadería"
-                valor={plata(reportes.kpis.costo)}
-                detalle="lo que pagaste"
-                nota={
-                  reportes.kpis.itemsSinCosto > 0
-                    ? plural(reportes.kpis.itemsSinCosto, "ítem sin costo cargado", "ítems sin costo cargado")
-                    : undefined
-                }
-              />
-              <Kpi
-                label="Ganancia"
-                valor={plata(reportes.kpis.ganancia)}
-                detalle={`margen ${Math.round(reportes.kpis.margen)} %`}
-                rojo
-              />
-              <Kpi
-                label="Ticket promedio"
-                valor={plata(reportes.kpis.ticketPromedio)}
-                detalle="por venta"
-              />
-            </div>
+      <FiltrosReporte periodo={periodo} sucursal={sucursal} />
 
-            <div className="grid gap-3 md:grid-cols-2 md:gap-5">
-              <Panel title="Ventas por semana">
-                <Semanas semanas={reportes.semanas} />
-              </Panel>
-              <Panel title="Por categoría">
-                {reportes.categorias.length === 0 ? (
-                  <Vacio>Sin ventas por categoría.</Vacio>
-                ) : (
-                  <Barras
-                    filas={reportes.categorias.map((fila) => ({
-                      label: fila.categoria,
-                      total: fila.total,
-                    }))}
-                  />
-                )}
-              </Panel>
-            </div>
+      {!reportes ? (
+        <p className="text-sm text-ink-muted">
+          No se pudieron cargar los reportes. Probá de nuevo.
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
+            <Kpi
+              label="Ingresos"
+              valor={plata(reportes.kpis.ingresos)}
+              detalle={plural(reportes.kpis.ventas, "venta", "ventas")}
+            />
+            <Kpi
+              label="Costo de mercadería"
+              valor={plata(reportes.kpis.costo)}
+              detalle="lo que pagaste"
+              nota={
+                reportes.kpis.itemsSinCosto > 0
+                  ? plural(reportes.kpis.itemsSinCosto, "ítem sin costo cargado", "ítems sin costo cargado")
+                  : undefined
+              }
+            />
+            <Kpi
+              label="Ganancia"
+              valor={plata(reportes.kpis.ganancia)}
+              detalle={`margen ${Math.round(reportes.kpis.margen)} %`}
+              rojo
+            />
+            <Kpi
+              label="Ticket promedio"
+              valor={plata(reportes.kpis.ticketPromedio)}
+              detalle="por venta"
+            />
+          </div>
 
-            <div className="grid gap-3 md:grid-cols-2 md:gap-5">
-              <Panel title="Ventas por estilo">
-                {reportes.estilos.length === 0 ? (
-                  <Vacio>Sin ventas por estilo.</Vacio>
-                ) : (
-                  <Barras
-                    filas={reportes.estilos.map((fila) => ({
-                      label: fila.estilo,
-                      total: fila.total,
-                    }))}
-                  />
-                )}
-              </Panel>
-              {/* Si el action algún día deja de devolver el stock, la tarjeta se va sin romper. */}
-              {reportes.stockPorEstilo && (
-                <Panel title="Stock por estilo">
-                  {reportes.stockPorEstilo.length === 0 ? (
-                    <Vacio>No hay stock por estilo.</Vacio>
-                  ) : (
-                    <Barras
-                      formato={unidades}
-                      filas={reportes.stockPorEstilo.map((fila) => ({
-                        label: fila.estilo,
-                        total: fila.stock,
-                      }))}
-                    />
-                  )}
-                </Panel>
-              )}
-            </div>
-
-            <Panel title="Clientas que más compran">
-              <Clientas clientas={reportes.topClientas} />
+          <div className={FILA_GRAFICOS}>
+            <Panel title="Ventas por semana">
+              <Semanas semanas={reportes.semanas} />
             </Panel>
-          </>
-        )}
-      </main>
-    </div>
+            <Panel title="Por categoría">
+              {reportes.categorias.length === 0 ? (
+                <Vacio>Sin ventas por categoría.</Vacio>
+              ) : (
+                <Barras
+                  filas={reportes.categorias.map((fila) => ({
+                    label: fila.categoria,
+                    total: fila.total,
+                  }))}
+                />
+              )}
+            </Panel>
+          </div>
+
+          <div className={FILA_GRAFICOS}>
+            <Panel title="Ventas por estilo">
+              {reportes.estilos.length === 0 ? (
+                <Vacio>Sin ventas por estilo.</Vacio>
+              ) : (
+                <Barras
+                  filas={reportes.estilos.map((fila) => ({
+                    label: fila.estilo,
+                    total: fila.total,
+                  }))}
+                />
+              )}
+            </Panel>
+            {/* Si el action algún día deja de devolver el stock, la tarjeta se va sin romper. */}
+            {reportes.stockPorEstilo && (
+              <Panel title="Stock por estilo">
+                {reportes.stockPorEstilo.length === 0 ? (
+                  <Vacio>No hay stock por estilo.</Vacio>
+                ) : (
+                  <Barras
+                    formato={unidades}
+                    filas={reportes.stockPorEstilo.map((fila) => ({
+                      label: fila.estilo,
+                      total: fila.stock,
+                    }))}
+                  />
+                )}
+              </Panel>
+            )}
+          </div>
+
+          <Panel title="Clientas que más compran">
+            <Clientas clientas={reportes.topClientas} />
+          </Panel>
+        </>
+      )}
+    </AppShell>
   );
 }

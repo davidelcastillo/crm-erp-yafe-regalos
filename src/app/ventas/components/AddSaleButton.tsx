@@ -14,6 +14,7 @@ import { PaymentMethod, computePayment } from "@/lib/utils/payment";
 import { useBranch } from "@/lib/context/BranchContext";
 import { BranchPicker } from "@/components/ui/BranchPicker";
 import { ValueChange } from "@/components/ui/ValueChange";
+import { formatearMonto } from "@/lib/format";
 
 interface AddSaleButtonProps {
   products: SaleProduct[];
@@ -193,7 +194,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
   const getProductDisplay = (item: SaleItem) => {
     if (!item.productId) return "Seleccionar producto...";
     return item.name && item.code
-      ? item.name + " (" + item.code + ") - $" + parseFloat(item.price || "0").toFixed(2)
+      ? item.name + " (" + item.code + ") - " + formatearMonto(parseFloat(item.price || "0"))
       : "Seleccionar producto...";
   };
 
@@ -315,7 +316,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
        const totalItems = validItems.reduce((sum, item) => sum + cantidadDeItem(item), 0);
        await Swal.fire({
          title: "Venta registrada",
-         text: totalItems + " unidades vendidas por $" + calculateTotal().toFixed(2),
+         text: totalItems + " unidades vendidas por " + formatearMonto(calculateTotal()),
          icon: "success",
          confirmButtonColor: "var(--palette-brand-action)",
          confirmButtonText: "Aceptar",
@@ -350,6 +351,8 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
          </svg>
+         {/* El nombre visible repite el `aria-label` (WCAG 2.5.3). */}
+         <span>Registrar venta</span>
        </button>
 
 {isOpen && (
@@ -439,7 +442,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
 
                         <div className={`grid gap-3 ${combosDe(item.id).length > 0 ? "" : "grid-cols-2"}`}>
                           <div>
-                            <label className="block text-xs text-ink-muted mb-1">Precio</label>
+                            <label className="block text-xs text-ink-muted mb-2">Precio</label>
                             <div className="relative">
                               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted text-sm">$</span>
                               <input
@@ -448,7 +451,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                                 min="0"
                                 value={item.price}
                                 onChange={(e) => updateItem(item.id, "price", e.target.value)}
-                                className="w-full pl-7 pr-3 py-2 rounded-lg border border-hairline focus:border-accent outline-none transition-all text-sm tabular-nums text-right"
+                                className="w-full pl-7 pr-3 py-3 min-h-[48px] rounded-lg border border-hairline focus:border-accent outline-none transition-all text-base touch-manipulation tabular-nums text-right"
                                 placeholder="0.00"
                                 required
                               />
@@ -456,13 +459,13 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                           </div>
                           {combosDe(item.id).length === 0 && (
                             <div>
-                              <label className="block text-xs text-ink-muted mb-1">Cantidad</label>
+                              <label className="block text-xs text-ink-muted mb-2">Cantidad</label>
                               <input
                                 type="number"
                                 min="1"
                                 value={item.quantity}
                                 onChange={(e) => updateItem(item.id, "quantity", e.target.value)}
-                                className="w-full px-3 py-2 rounded-lg border border-hairline focus:border-accent outline-none transition-all text-sm tabular-nums text-right"
+                                className="w-full px-3 py-3 min-h-[48px] rounded-lg border border-hairline focus:border-accent outline-none transition-all text-base touch-manipulation tabular-nums text-right"
                                 placeholder="0"
                                 required
                               />
@@ -497,7 +500,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                                     handleComboCantidad(item.id, c, e.target.value)
                                   }
                                   aria-label={`Cantidad ${nombreCombo(c)} de ${item.name}`}
-                                  className="w-20 px-3 py-2 rounded-lg border border-hairline focus:border-accent outline-none transition-all text-sm tabular-nums text-right"
+                                  className="w-20 px-3 py-2 min-h-[44px] rounded-lg border border-hairline focus:border-accent outline-none transition-all text-base touch-manipulation tabular-nums text-right"
                                 />
                               </div>
                             ))}
@@ -507,7 +510,7 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                         <div className="flex justify-between items-center pt-2 border-t border-hairline">
                           <span className="text-sm text-ink-muted">Subtotal</span>
                           <span className="font-medium text-ink tabular-nums">
-                            ${calculateSubtotal(item.price, String(cantidadDeItem(item))).toFixed(2)}
+                            {formatearMonto(calculateSubtotal(item.price, String(cantidadDeItem(item))))}
                           </span>
                         </div>
                       </div>
@@ -608,35 +611,38 @@ export function AddSaleButton({ products, onSuccess }: AddSaleButtonProps) {
                       </div>
                     )}
 
-                    {/* Totals */}
-                    <div className="p-4 bg-positive/10 rounded-xl border border-positive/30">
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-positive font-medium">Total Venta</span>
+                    {/* Totales: las filas van en la tarjeta suave, y el saldo —el
+                        número que dice si la venta queda en deuda— en la barra cacao
+                        del total de compras. */}
+                    <div className="rounded-2xl border border-hairline bg-surface-soft p-4 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm text-ink-muted">Total Venta</span>
                         <ValueChange
                           key={`total-${calculateTotal()}`}
-                          className="text-positive font-bold tabular-nums"
+                          className="font-medium text-ink tabular-nums"
                         >
-                          ${calculateTotal().toFixed(2)}
+                          {formatearMonto(calculateTotal())}
                         </ValueChange>
                       </div>
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-positive">Monto Pagado</span>
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm text-ink-muted">Monto Pagado</span>
                         <ValueChange
                           key={`pagado-${calcularPago().amountPaid}`}
-                          className="text-positive tabular-nums"
+                          className="text-ink tabular-nums"
                         >
-                          -${calcularPago().amountPaid.toFixed(2)}
+                          -{formatearMonto(calcularPago().amountPaid)}
                         </ValueChange>
                       </div>
-                      <div className="flex justify-between items-center pt-2 border-t border-positive/30">
-                        <span className="text-positive font-medium">Saldo Pendiente</span>
-                        <ValueChange
-                          key={`saldo-${calcularPago().pendingBalance}`}
-                          className="text-positive text-xl font-bold tabular-nums"
-                        >
-                          ${calcularPago().pendingBalance.toFixed(2)}
-                        </ValueChange>
-                      </div>
+                    </div>
+
+                    <div className="p-4 bg-ink rounded-xl flex justify-between items-center">
+                      <span className="text-surface font-medium">Saldo Pendiente</span>
+                      <ValueChange
+                        key={`saldo-${calcularPago().pendingBalance}`}
+                        className="text-surface text-xl font-bold tabular-nums"
+                      >
+                        {formatearMonto(calcularPago().pendingBalance)}
+                      </ValueChange>
                     </div>
 
                     <button

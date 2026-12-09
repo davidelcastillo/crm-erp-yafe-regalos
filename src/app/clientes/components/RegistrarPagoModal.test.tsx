@@ -37,7 +37,8 @@ describe("RegistrarPagoModal", () => {
     renderModal();
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText(/\$1250\.50/)).toBeInTheDocument();
+    // Formato es-AR del sistema (S18): miles con punto y decimales con coma.
+    expect(screen.getByText(/\$ 1\.250,50/)).toBeInTheDocument();
     expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /monto/i })).not.toBeInTheDocument();
   });

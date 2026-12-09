@@ -4,6 +4,7 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import BottomNav from "./BottomNav";
+import { ICONO_DE_RUTA } from "@/components/ui/navIcons";
 // Mock usePathname
 jest.mock("next/navigation", () => ({
   usePathname: jest.fn(),
@@ -57,6 +58,20 @@ describe("BottomNav", () => {
     expect(activo.querySelector(".brand-gradient")).toBeInTheDocument();
     expect(activo).toHaveAttribute("aria-current", "page");
     expect(activo.className).not.toContain("#ff385c");
+  });
+
+  it("dibuja el mismo ícono que el sidebar para cada destino (un solo juego de trazos)", () => {
+    (usePathname as jest.Mock).mockReturnValue("/dashboard");
+    render(React.createElement(BottomNav));
+
+    for (const enlace of screen.getAllByRole("link")) {
+      const href = enlace.getAttribute("href") as string;
+      const svg = enlace.querySelector("svg");
+      expect(svg?.getAttribute("viewBox")).toBe("0 0 24 24");
+      expect(svg?.getAttribute("stroke-width")).toBe("2");
+      // El mismo `d` que pinta la cáscara: el ícono no cambia de forma según el ancho.
+      expect(svg?.querySelector("path")?.getAttribute("d")).toBe(ICONO_DE_RUTA[href]);
+    }
   });
 
   it("renders nothing on branch portal routes", () => {

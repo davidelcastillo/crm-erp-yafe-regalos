@@ -128,6 +128,18 @@ describe("AddPurchaseButton Component", () => {
     expect(screen.getByRole("button", { name: /registrar compra/i })).toBeInTheDocument();
   });
 
+  it("muestra el nombre del FAB a la vista, igual a su aria-label", () => {
+    render(<AddPurchaseButton products={[]} />);
+
+    // WCAG 2.5.3: la palabra visible tiene que estar contenida en el nombre
+    // accesible, y el nombre accesible viene del `aria-label`.
+    const fab = screen.getByRole("button", { name: "Registrar compra" });
+    expect(fab).toHaveTextContent("Registrar compra");
+    expect(fab.querySelector("span")?.textContent).toBe(
+      fab.getAttribute("aria-label")
+    );
+  });
+
   it("shows the 'sección Inventario' copy when there are 0 registered products", () => {
     render(<AddPurchaseButton products={[]} />);
 

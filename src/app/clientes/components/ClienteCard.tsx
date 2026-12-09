@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Customer } from "@prisma/client";
 import { getCustomerHistory } from "@/app/actions/customer";
 import { RegistrarPagoModal } from "./RegistrarPagoModal";
+import { formatearMonto, formatearNumero } from "@/lib/format";
 
 interface Sale {
   id: number;
@@ -67,7 +68,7 @@ export function ClienteCard({ customer }: ClienteCardProps) {
   };
 
   return (
-    <div className="glass rounded-2xl border border-hairline-soft p-4">
+    <div className="rounded-2xl border border-hairline bg-surface p-4">
       <div className="flex justify-between items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold text-ink break-words">
@@ -75,22 +76,30 @@ export function ClienteCard({ customer }: ClienteCardProps) {
           </h3>
           <p className="text-sm text-ink-muted">
             Deuda:{" "}
-            <span className={hasDebt ? "text-negative font-medium" : "text-positive"}>
-              ${balance.toFixed(2)}
+            <span
+              className={`font-medium tabular-nums ${
+                hasDebt ? "text-negative" : "text-positive"
+              }`}
+            >
+              {formatearMonto(balance)}
             </span>
           </p>
         </div>
+        {/* Badge del kit: texto sobre el pastel, y el estado siempre con palabra. */}
         <div
-          className={`shrink-0 inline-flex items-center px-3 py-1 rounded-full text-sm font-medium text-white ${
-            hasDebt ? "bg-negative" : "bg-positive"
+          className={`shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+            hasDebt
+              ? "bg-error-surface text-negative"
+              : "bg-positive-surface text-positive"
           }`}
         >
           {hasDebt ? "Deudor" : "Al día"}
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-hairline-soft">
+      <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-hairline">
         <button
+          type="button"
           onClick={handleToggleHistory}
           disabled={loadingHistory}
           className="btn btn-secondary flex-1 whitespace-nowrap"
@@ -99,6 +108,7 @@ export function ClienteCard({ customer }: ClienteCardProps) {
         </button>
         {hasDebt && (
           <button
+            type="button"
             onClick={() => setPagoOpen(true)}
             className="btn btn-primary flex-1 whitespace-nowrap"
           >
@@ -107,50 +117,68 @@ export function ClienteCard({ customer }: ClienteCardProps) {
         )}
       </div>
 
+      {/* El detalle se abre sobre crema, como el v2: el blanco es la tarjeta. */}
       {showHistory && historyData && (
-        <div className="mt-3 pt-3 border-t border-hairline-soft">
-          <div className="flex gap-1 mb-3">
-            {/* Control segmentado: la pestaña elegida va `btn-active`, la otra `btn-secondary`. */}
+        <div className="mt-3 rounded-2xl border border-hairline bg-background p-3">
+          {/* Control segmentado del kit: riel hundido y el elegido en blanco. */}
+          <div
+            className="mb-3 flex gap-1 rounded-xl bg-surface-track p-1"
+            role="group"
+            aria-label="Historial del cliente"
+          >
             <button
+              type="button"
               onClick={() => setActiveTab("sales")}
-              className={`btn flex-1 ${activeTab === "sales" ? "btn-active" : "btn-secondary"}`}
+              aria-pressed={activeTab === "sales"}
+              className={`min-h-9 flex-1 rounded-[10px] text-sm font-semibold transition-colors touch-manipulation ${
+                activeTab === "sales"
+                  ? "bg-surface text-ink ring-1 ring-hairline"
+                  : "text-ink-muted hover:text-ink"
+              }`}
             >
-              Ventas ({historyData.sales.length})
+              Ventas ({formatearNumero(historyData.sales.length)})
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab("payments")}
-              className={`btn flex-1 ${activeTab === "payments" ? "btn-active" : "btn-secondary"}`}
+              aria-pressed={activeTab === "payments"}
+              className={`min-h-9 flex-1 rounded-[10px] text-sm font-semibold transition-colors touch-manipulation ${
+                activeTab === "payments"
+                  ? "bg-surface text-ink ring-1 ring-hairline"
+                  : "text-ink-muted hover:text-ink"
+              }`}
             >
-              Pagos ({historyData.payments.length})
+              Pagos ({formatearNumero(historyData.payments.length)})
             </button>
           </div>
 
           {activeTab === "sales" && (
-            <div className="space-y-2 max-h-48 overflow-y-auto">
+            <div className="divide-y divide-hairline max-h-48 overflow-y-auto">
               {historyData.sales.length === 0 ? (
                 <p className="text-sm text-ink-muted text-center py-2">
                   Sin ventas registradas
                 </p>
               ) : (
                 historyData.sales.map((sale) => (
-                  <div
-                    key={sale.id}
-                    className="p-2 bg-surface-soft rounded-lg text-sm"
-                  >
+                  <div key={sale.id} className="py-2 text-sm">
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-ink-muted">{formatDate(sale.date)}</span>
-                      <span className="font-medium shrink-0">${sale.totalAmount.toFixed(2)}</span>
+                      <span className="font-medium tabular-nums shrink-0">
+                        {formatearMonto(sale.totalAmount)}
+                      </span>
                     </div>
                     <div className="flex justify-between items-center gap-2 text-xs text-ink-muted">
-                      <span>Pagado: ${sale.amountPaid.toFixed(2)}</span>
+                      <span className="tabular-nums">
+                        Pagado: {formatearMonto(sale.amountPaid)}
+                      </span>
                       <span
-                        className={`shrink-0 ${
+                        className={`shrink-0 tabular-nums ${
                           sale.pendingBalance > 0
                             ? "text-negative"
                             : "text-positive"
                         }`}
                       >
-                        Pendiente: ${sale.pendingBalance.toFixed(2)}
+                        Pendiente: {formatearMonto(sale.pendingBalance)}
                       </span>
                     </div>
                   </div>
@@ -160,7 +188,7 @@ export function ClienteCard({ customer }: ClienteCardProps) {
           )}
 
           {activeTab === "payments" && (
-            <div className="space-y-2 max-h-48 overflow-y-auto">
+            <div className="divide-y divide-hairline max-h-48 overflow-y-auto">
               {historyData.payments.length === 0 ? (
                 <p className="text-sm text-ink-muted text-center py-2">
                   Sin pagos registrados
@@ -169,13 +197,13 @@ export function ClienteCard({ customer }: ClienteCardProps) {
                 historyData.payments.map((payment) => (
                   <div
                     key={payment.id}
-                    className="p-2 bg-surface-soft rounded-lg text-sm flex justify-between items-center gap-2"
+                    className="py-2 text-sm flex justify-between items-center gap-2"
                   >
                     <span className="text-ink-muted">
                       {formatDate(payment.date)}
                     </span>
-                    <span className="font-medium text-positive shrink-0">
-                      +${payment.amount.toFixed(2)}
+                    <span className="font-medium tabular-nums text-positive shrink-0">
+                      +{formatearMonto(payment.amount)}
                     </span>
                   </div>
                 ))

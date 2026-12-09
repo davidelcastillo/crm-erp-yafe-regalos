@@ -12,7 +12,7 @@ Sistema mobile-first de gestión comercial: inventario por sucursal, productos y
 
 1. Este archivo.
 2. [docs/README.md](docs/README.md).
-3. [STYLE.md](STYLE.md) si vas a tocar UI/CSS.
+3. [DESIGN.md](DESIGN.md) si vas a tocar UI/CSS.
 4. El documento ODD de la feature en `odd/tasks/` si existe.
 5. El código y sus consumidores. `openspec/` **solo como antecedente histórico**.
 
@@ -150,7 +150,7 @@ Ficha breve, si hace falta: [docs/flujo-odd.md](docs/flujo-odd.md).
 - Cambios mínimos y completos: reutilizar patrones, sin dependencias ni abstracciones para un futuro no pedido.
 - No borrar código, SQL, prompts ni trazabilidad por estar aparentemente sin uso: inventariar, buscar consumidores y pedir autorización con la lista concreta.
 - Respetar cambios locales ajenos; no usar `git add .`, `git clean`, resets ni force push para despejar el árbol.
-- `STYLE.md` rige UI/CSS; preservar accesibilidad, targets táctiles y estados de error.
+- `DESIGN.md` rige UI/CSS; preservar accesibilidad, targets táctiles y estados de error.
 
 ## 5. Documentación técnica
 

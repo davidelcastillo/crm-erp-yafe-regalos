@@ -28,6 +28,13 @@ jest.mock('@/lib/context/BranchContext', () => ({
   useBranch: () => ({ branches: [] }),
 }));
 
+// La cáscara cacao (`AppShell`) cierra sesión con la acción y navega con el router.
+// Sin estos dos mocks, `useRouter` no tiene router montado y el render explota.
+jest.mock('@/actions/auth', () => ({ logout: jest.fn() }));
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+}));
+
 jest.mock('@/components/ui/BranchSelector', () => ({
   BranchSelector: () => null,
 }));
@@ -129,17 +136,21 @@ beforeEach(() => {
   mockGetProducts.mockResolvedValue({ success: true, data: [] });
 });
 
-/** Espera a que la página termine de cargar (el saludo es el encabezado). */
+/**
+ * Espera a que la página termine de cargar. La cáscara aporta su propio `h1`
+ * («Dashboard», el de la barra cacao del celular), así que el saludo se busca
+ * por nombre y no por nivel: es el encabezado de la página.
+ */
 const cargar = async () => {
   render(<DashboardPage />);
-  await screen.findByRole('heading', { level: 1 });
+  await screen.findByRole('heading', { level: 1, name: /Hola/ });
 };
 
 describe('Dashboard — encabezado', () => {
   it('saluda, y ofrece sucursal y «Nueva venta» al mismo destino de siempre', async () => {
     await cargar();
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Hola/);
+    expect(screen.getByRole('heading', { level: 1, name: /Hola/ })).toHaveTextContent(/Hola/);
     expect(screen.getByRole('link', { name: /Nueva venta/ })).toHaveAttribute(
       'href',
       '/ventas'
@@ -323,21 +334,39 @@ describe('Dashboard — período del gráfico', () => {
         branchId: undefined,
       })
     );
-    expect(screen.getByText(/Del 01\/10\/2026 al 15\/10\/2026/)).toBeInTheDocument();
+    // El rango se rotula en el título del gráfico; el encabezado del kit repite
+    // el mismo dato como bajada, así que se afirma sobre el gráfico.
+    expect(screen.getByRole('heading', { name: /Ingresos vs Egresos/ })).toHaveTextContent(
+      /Del 01\/10\/2026 al 15\/10\/2026/
+    );
   });
 });
 
-describe('Dashboard — carga', () => {
-  it('mientras carga usa la ruedita compartida', () => {
+describe('Dashboard — cáscara y carga', () => {
+  it('mientras carga ya está la cáscara real, con Dashboard activo (R4)', () => {
     render(<DashboardPage />);
 
+    // La navegación no espera a los datos: el sidebar está desde el primer frame.
+    const navegacion = screen.getByRole('navigation', { name: 'Secciones' });
+    expect(within(navegacion).getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    // Durante la carga el resumen no inventa cifras (R6).
+    expect(screen.getByText('Cargando…')).toBeInTheDocument();
     expect(screen.getByRole('status', { name: 'Cargando dashboard...' })).toBeInTheDocument();
   });
 
-  it('el esqueleto de carga usa la banda de marca y la hoja glass', () => {
-    const { container } = render(<DashboardPage />);
+  it('al terminar, el resumen de la cáscara son los datos del período (R6)', async () => {
+    await cargar();
 
-    expect(container.querySelector('.brand-gradient')).not.toBeNull();
-    expect(container.querySelector('.glass')).not.toBeNull();
+    expect(screen.getByText('62 ventas · 3 para enviar')).toBeInTheDocument();
+  });
+
+  it('no quedan el degradé de marca ni la hoja de vidrio (R2)', async () => {
+    await cargar();
+
+    expect(document.querySelector('.brand-gradient')).toBeNull();
+    expect(document.querySelector('.glass')).toBeNull();
   });
 });

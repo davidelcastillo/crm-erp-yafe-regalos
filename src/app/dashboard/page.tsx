@@ -11,7 +11,8 @@ import { ProductAnalytics } from "./components/ProductAnalytics";
 import { ResumenPanel, type ResumenPanelData } from "./components/ResumenPanel";
 import { DashboardLoading } from "./components/DashboardLoading";
 import { BranchSelector } from "@/components/ui/BranchSelector";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { AppShell, CLASE_MENU } from "@/components/ui/AppShell";
+import { formatearNumero } from "@/lib/format";
 import { toFullLabel } from "@/lib/dates";
 
 type PeriodType = "cierre" | "7" | "30" | "90" | "custom";
@@ -24,11 +25,24 @@ const PERIOD_OPTIONS: { value: PeriodType; label: string }[] = [
   { value: "custom", label: "Personalizado" },
 ];
 
+/** Botón del grupo segmentado del kit (`dashboard.html`): pastilla blanca sobre
+ *  la pista arena cuando está elegido, texto suave cuando no. */
+const clasePeriodo = (activo: boolean) =>
+  `min-h-11 whitespace-nowrap rounded-[10px] px-3 text-[13px] font-semibold transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+    activo ? "bg-surface text-ink ring-1 ring-hairline" : "text-ink-muted hover:text-ink"
+  }`;
+
 /**
- * Home interna calcada de `polkalinas-html/sistema/panel.html`: el saludo con la
- * sucursal y «Nueva venta», el resumen de `getResumenPanel` y —al final, para no
- * romper el look— el período con el gráfico de ingresos vs egresos y el
- * analizador de productos que ya vivían acá.
+ * Home interna con la disposición del v2 (`polkalinas-sistema-v2/dashboard.html`)
+ * sobre la cáscara cacao: encabezado con el saludo, el período como fila de
+ * filtros del panel, y las tarjetas del kit.
+ *
+ * Qué se calcula no cambia: `getResumenPanel` trae los cuatro KPIs, el canal, las
+ * últimas ventas, las reservas y los envíos; `getPerformanceData` el gráfico y
+ * `getAnalytics` el análisis por producto. Del archivo del v2 no entran los
+ * bloques que esta base no puede sostener («Ventas de la semana» con datos
+ * diarios falsos, «Por sucursal» sin ese corte en el resumen) ni la campana de
+ * notificaciones, que no existe.
  */
 export default function DashboardPage() {
   const [branchId, setBranchId] = useState<number | null>(null);
@@ -89,90 +103,105 @@ export default function DashboardPage() {
           : "Sin rango elegido"
         : `Últimos ${period} días`;
 
+  // Resumen honesto de la barra cacao (R6): recuentos que la consulta devolvió.
+  const resumenCascara = resumen
+    ? `${formatearNumero(resumen.ventas.cantidad)} ventas · ${formatearNumero(
+        resumen.paraEnviar.cantidad
+      )} para enviar`
+    : "Sin datos del período";
+
+  // Las props de la cáscara son las mismas en carga y en cargado (R4): lo único
+  // que cambia es el resumen, para no mostrar cifras mientras se pide.
+  const shellProps = {
+    title: "Dashboard",
+    summary: loading ? "Cargando…" : resumenCascara,
+    activeHref: "/dashboard",
+  };
+
+  // En el celular la acción primaria no tiene encabezado de escritorio: entra
+  // al menú ☰, que es donde vive la navegación en esa vista.
+  const nuevaVenta = (
+    <Link key="nueva-venta" href="/ventas" className={CLASE_MENU}>
+      Nueva venta
+    </Link>
+  );
+
   if (loading) {
-    return <DashboardLoading />;
+    return (
+      <AppShell {...shellProps} menuItems={nuevaVenta}>
+        <DashboardLoading />
+      </AppShell>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-surface pb-24">
-      {/* Banda de marca y hoja glass: el mismo encabezado que el resto del sistema. */}
-      <div className="relative isolate pb-16">
-        <div className="brand-gradient pointer-events-none absolute inset-0" aria-hidden="true" />
-        <PageHeader
-        title="Hola ♡"
-        right={
-          <div className="flex items-center gap-2">
-            <BranchSelector
-              onChange={(id) => setBranchId(id)}
-              label="Filtrar por sucursal"
-            />
-            <Link href="/reportes" className="btn btn-secondary whitespace-nowrap">
-              Reportes
-            </Link>
-            <Link href="/sucursales" className="btn btn-secondary whitespace-nowrap">
-              Sucursales
-            </Link>
-            <Link href="/ventas" className="btn btn-primary whitespace-nowrap">
-              Nueva venta
-            </Link>
-          </div>
-        }
-        />
+    <AppShell {...shellProps} menuItems={nuevaVenta}>
+      {/* Encabezado del kit: el saludo y el período real. En el celular el
+          título y el resumen los lleva la barra cacao de la cáscara. */}
+      <div className="hidden flex-wrap items-end justify-between gap-4 md:flex">
+        <div className="min-w-0">
+          <h1 className="font-display text-[34px] italic leading-tight text-ink">Hola ♡</h1>
+          <p className="mt-1 text-sm text-ink-muted">{rangeLabel}</p>
+        </div>
+        <Link href="/ventas" className="btn btn-primary whitespace-nowrap">
+          Nueva venta
+        </Link>
       </div>
 
-      <main className="glass -mt-12 flex flex-col gap-3 rounded-t-[2.5rem] px-4 pt-6 pb-8 md:gap-5 md:px-8 md:pt-8">
-        <p className="-mt-1 text-sm text-ink-muted">Así viene el negocio en este período</p>
-
-        <ResumenPanel data={resumen} />
-
-        <section className="min-w-0 rounded-[18px] border border-hairline bg-surface p-5">
-          <h2 className="mb-3 text-[17px] font-semibold text-ink">Período</h2>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex flex-wrap gap-2">
-              {PERIOD_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setPeriod(opt.value)}
-                  aria-pressed={period === opt.value}
-                  className={`btn whitespace-nowrap ${
-                    period === opt.value ? "btn-active" : "btn-secondary"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            {period === "custom" && (
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs text-ink-muted font-medium">Desde</span>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="h-11 px-3 bg-surface border border-hairline rounded-xl text-sm text-ink touch-manipulation"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs text-ink-muted font-medium">Hasta</span>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="h-11 px-3 bg-surface border border-hairline rounded-xl text-sm text-ink touch-manipulation"
-                  />
-                </label>
-              </div>
-            )}
+      {/* Panel del kit: el período y la sucursal abren la página adentro de su
+          fila de filtros, nunca sueltos entre el encabezado y las tarjetas (R1). */}
+      <section className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div
+            role="group"
+            aria-label="Período"
+            className="flex flex-wrap gap-1 rounded-xl bg-surface-track p-1"
+          >
+            {PERIOD_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setPeriod(opt.value)}
+                aria-pressed={period === opt.value}
+                className={clasePeriodo(period === opt.value)}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
-        </section>
 
-        <DashboardChart data={performanceData} rangeLabel={rangeLabel} />
+          <BranchSelector block onChange={(id) => setBranchId(id)} label="Filtrar por sucursal" />
+        </div>
 
-        <ProductAnalytics products={products} />
-      </main>
-    </div>
+        {period === "custom" && (
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-ink-muted">Desde</span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="min-h-11 rounded-xl border border-hairline bg-surface px-3 text-sm text-ink touch-manipulation"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-ink-muted">Hasta</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="min-h-11 rounded-xl border border-hairline bg-surface px-3 text-sm text-ink touch-manipulation"
+              />
+            </label>
+          </div>
+        )}
+      </section>
+
+      <ResumenPanel data={resumen} />
+
+      <DashboardChart data={performanceData} rangeLabel={rangeLabel} />
+
+      <ProductAnalytics products={products} />
+    </AppShell>
   );
 }

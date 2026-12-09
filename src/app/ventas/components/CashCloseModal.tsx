@@ -5,6 +5,7 @@ import Swal from "sweetalert2";
 import { getCashClosePreview, closeCash } from "@/app/actions/cash";
 import { getUser } from "@/actions/auth";
 import { BranchPicker } from "@/components/ui/BranchPicker";
+import { formatearMonto } from "@/lib/format";
 
 /**
  * Cierre de caja de una sucursal (S9/S17): pide la sucursal, muestra el total
@@ -43,13 +44,9 @@ type Resumen = {
   desglose: { efectivo: Desglose; transferencia: Desglose; mixto: Desglose };
 };
 
-// El menos va adelante del símbolo: `-$75.00`, no `$-75.00`.
-const plata = (monto: number) =>
-  `${monto < 0 ? "-" : ""}$${Math.abs(monto).toFixed(2)}`;
-
 /** De dónde sale el total del medio: es lo que cierra contra el listado (S3). */
 const desgloseTexto = (d: Desglose) =>
-  `Ventas ${plata(d.ventas)} + ingresos ${plata(d.ingresos)} − egresos ${plata(d.egresos)}`;
+  `Ventas ${formatearMonto(d.ventas)} + ingresos ${formatearMonto(d.ingresos)} − egresos ${formatearMonto(d.egresos)}`;
 
 const fechaCierre = (iso: string) => {
   const [fecha, hora] = iso.split("T");
@@ -111,7 +108,7 @@ export const CashCloseModal = ({
     if (result.success) {
       await Swal.fire({
         title: "Caja cerrada",
-        text: `Se guardó el corte de ${resumen?.branchName ?? "la sucursal"} por ${plata(resumen?.total ?? 0)}`,
+        text: `Se guardó el corte de ${resumen?.branchName ?? "la sucursal"} por ${formatearMonto(resumen?.total ?? 0)}`,
         icon: "success",
         confirmButtonColor: "var(--palette-brand-action)",
       });
@@ -128,23 +125,24 @@ export const CashCloseModal = ({
 
   return (
     <div
-      className="fixed inset-0 bg-scrim backdrop-blur-md z-[60] flex items-center justify-center"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cash-close-title"
     >
+      {/* Cáscara del kit: blanco, radio de modal y velo suave de 2 px. */}
       <div
-        className="bg-surface w-full max-w-xl md:max-w-3xl rounded-2xl p-6 animate-scale-in max-h-[90vh] md:max-h-[85vh] overflow-y-auto"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[22px] bg-surface p-6 shadow-[0_24px_48px_-16px_rgba(74,44,42,0.45)] animate-scale-in md:max-h-[85vh] md:max-w-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-4">
-          <h2 id="cash-close-title" className="text-xl font-semibold text-ink">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="cash-close-title" className="font-display text-2xl italic leading-tight text-ink">
             Cerrar caja
           </h2>
           <button
             type="button"
             onClick={handleClose}
-            className="btn btn-icon btn-round hover:bg-surface-strong"
+            className="btn btn-icon btn-round text-ink-muted hover:bg-surface-inset"
             aria-label="Cerrar"
           >
             <svg className="w-6 h-6 text-ink-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -210,8 +208,8 @@ export const CashCloseModal = ({
 
             <div className="mt-4 md:grid md:grid-cols-2 md:gap-5 md:items-start">
               {/* Detalle del corte: etiqueta chica y montos alineados a la derecha. */}
-              <section className="rounded-2xl border border-hairline bg-surface-soft p-4">
-                <h3 className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+              <section className="rounded-2xl border border-hairline bg-surface-strong p-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[.12em] text-ink-muted">
                   Detalle del corte
                 </h3>
 
@@ -227,7 +225,7 @@ export const CashCloseModal = ({
                         </span>
                       </dt>
                       <dd className="text-sm font-semibold text-ink tabular-nums">
-                        {plata(resumen.cashTotal)}
+                        {formatearMonto(resumen.cashTotal)}
                       </dd>
                     </div>
                   )}
@@ -241,7 +239,7 @@ export const CashCloseModal = ({
                         </span>
                       </dt>
                       <dd className="text-sm font-semibold text-ink tabular-nums">
-                        {plata(resumen.transferTotal)}
+                        {formatearMonto(resumen.transferTotal)}
                       </dd>
                     </div>
                   )}
@@ -258,16 +256,18 @@ export const CashCloseModal = ({
                         </span>
                       </dt>
                       <dd className="text-sm font-semibold text-ink tabular-nums">
-                        {plata(resumen.mixedTotal)}
+                        {formatearMonto(resumen.mixedTotal)}
                       </dd>
                     </div>
                   )}
                 </dl>
 
-                <div className="mt-3 flex items-baseline justify-between gap-4 border-t border-hairline pt-3">
-                  <span className="text-sm font-medium text-ink">Total del corte</span>
-                  <span className="text-base font-semibold text-ink tabular-nums">
-                    {plata(resumen.total)}
+                {/* El total del corte va en el amarillo del kit (S8): es el número
+                    que se cierra contra el listado. */}
+                <div className="mt-3 flex items-baseline justify-between gap-4 rounded-xl bg-warning-surface px-3 py-2">
+                  <span className="text-sm font-semibold text-warning">Total del corte</span>
+                  <span className="font-display text-xl tabular-nums text-warning">
+                    {formatearMonto(resumen.total)}
                   </span>
                 </div>
 
@@ -278,20 +278,22 @@ export const CashCloseModal = ({
               </section>
 
               {/* Lo que se retira: el número que importa, grande, y la acción. */}
-              <section className="mt-4 rounded-2xl border border-hairline bg-surface-soft p-4 md:mt-0">
-                <h3 className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+              <section className="mt-4 rounded-2xl border border-hairline bg-surface-strong p-4 md:mt-0">
+                <h3 className="text-xs font-semibold uppercase tracking-[.12em] text-ink-muted">
                   A retirar
                 </h3>
-                <p className="mt-1 text-3xl font-bold text-ink tabular-nums">
-                  {plata(resumen.cashTotal)}
-                </p>
-                <p className="mt-1 text-xs text-ink-muted">Efectivo del período</p>
+                <div className="mt-2 rounded-xl bg-warning-surface px-3 py-2">
+                  <p className="font-display text-3xl tabular-nums text-warning">
+                    {formatearMonto(resumen.cashTotal)}
+                  </p>
+                  <p className="mt-1 text-xs text-warning">Efectivo del período</p>
+                </div>
 
                 {resumen.transferTotal > 0 && (
                   <p className="mt-3 text-sm text-ink-body">
                     Verificá{" "}
                     <span className="font-semibold tabular-nums">
-                      {plata(resumen.transferTotal)}
+                      {formatearMonto(resumen.transferTotal)}
                     </span>{" "}
                     por transferencia
                   </p>

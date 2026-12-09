@@ -7,7 +7,7 @@
  * llevan el fondo **oscurecido** y el rótulo «Caja anterior», y las nuevas
  * (posteriores al cierre) quedan en blanco, resaltadas como «activas».
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { SalesList } from "./SalesList";
 
@@ -46,8 +46,46 @@ describe("SalesList: marca de la caja anterior (S17)", () => {
     render(<SalesList sales={[ventaBase]} />);
 
     expect(screen.queryByText("Caja anterior")).not.toBeInTheDocument();
-    // Superficie normal (token `glass`), no la oscurecida de la caja anterior.
-    expect(cardDe().className).toContain("glass");
+    // Superficie normal (token `bg-surface`), no la oscurecida de la caja anterior.
+    expect(cardDe().className).toContain("bg-surface");
     expect(cardDe().className).not.toContain("bg-surface-strong");
+  });
+});
+
+describe("SalesList: divisor por día (S7)", () => {
+  const resumenDe = (cantidad: number) =>
+    screen.getByText((_texto, elemento) => {
+      if (elemento?.tagName !== "P") return false;
+      const palabra = cantidad === 1 ? "venta" : "ventas";
+      return (elemento.textContent ?? "").startsWith(`${cantidad} ${palabra} ·`);
+    });
+
+  it("agrupa las ventas por día y suma el total de cada día", () => {
+    render(
+      <SalesList
+        sales={[
+          { ...ventaBase, id: 1, date: "2026-12-04T13:52:00.000Z", totalAmount: 17500 },
+          { ...ventaBase, id: 2, date: "2026-12-04T18:10:00.000Z", totalAmount: 5000 },
+          { ...ventaBase, id: 3, date: "2026-12-03T14:00:00.000Z", totalAmount: 900 },
+        ]}
+      />
+    );
+
+    const dias = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((titulo) => titulo.textContent);
+    expect(dias).toEqual(["Viernes 4 de diciembre", "Jueves 3 de diciembre"]);
+    expect(resumenDe(2)).toHaveTextContent("$ 22.500");
+    expect(resumenDe(1)).toHaveTextContent("$ 900");
+  });
+
+  it("abre el detalle sobre crema, no sobre el blanco de la tarjeta", () => {
+    render(<SalesList sales={[ventaBase]} />);
+
+    expect(screen.queryByRole("region", { name: "Detalle de la venta" })).toBeNull();
+    fireEvent.click(screen.getByText("Toca para ver detalles"));
+
+    const detalle = screen.getByRole("region", { name: "Detalle de la venta" });
+    expect(detalle.className).toContain("bg-background");
   });
 });

@@ -176,7 +176,7 @@ describe('label-layout.ts — medidas y colores de la plantilla (§S3)', () => {
     expect(BOX_COLOR).toBe('#F2C4CC');
     expect(BOX_BORDER_COLOR).toBe('#4A2C2A');
     expect(TEXT_COLOR).toBe('#4A2C2A');
-    expect(PRICE_TEXT_COLOR).toBe('#C8323C');
+    expect(PRICE_TEXT_COLOR).toBe('#4A2C2A');
     expect(CUT_MARK_COLOR).toBe('#4A2C2A');
   });
 
@@ -197,7 +197,7 @@ describe('label-layout.ts — medidas y colores de la plantilla (§S3)', () => {
     // la marca (L12 sigue cumplido: los tres se leen de lejos).
     expect(TEXT_COLOR).toBe('#4A2C2A');
     expect(CODE_TEXT_COLOR).toBe('#4A2C2A');
-    expect(PRICE_TEXT_COLOR).toBe('#C8323C');
+    expect(PRICE_TEXT_COLOR).toBe('#4A2C2A');
     // Las dos cajas van en el mismo rosa de la marca, con borde cacao fino.
     expect(BOX_BORDER_COLOR).toBe('#4A2C2A');
     expect(BOX_BORDER_WIDTH_MM).toBeGreaterThan(0);
@@ -249,17 +249,16 @@ describe('label-layout.ts — textos largos y legibilidad', () => {
     expect(HANDLE_MAX_HEIGHT_RATIO).toBeLessThanOrEqual(1);
   });
 
-  test('el importe va en frutilla sobre el rosa de la marca con borde cacao', () => {
-    expect(PRICE_TEXT_COLOR).toBe('#C8323C');
-    // Un solo rosa para las dos cajas: el rosa muy claro anterior desentonaba.
-    expect(PRICE_TEXT_COLOR).not.toBe(CODE_TEXT_COLOR);
+  test('el importe va en cacao sobre el rosa de la marca con borde cacao', () => {
+    expect(PRICE_TEXT_COLOR).toBe('#4A2C2A');
+    // Pedido del dueño: el importe se lee en cacao, igual que el código (L9).
+    expect(PRICE_TEXT_COLOR).toBe(CODE_TEXT_COLOR);
     // AAA (>= 7) del cacao sobre el rosa de las cajas y sobre el crema del fondo.
     expect(contrast(CODE_TEXT_COLOR, BOX_COLOR)).toBeGreaterThanOrEqual(7);
     expect(contrast(CODE_TEXT_COLOR, LABEL_BACKGROUND_COLOR)).toBeGreaterThanOrEqual(7);
-    // El frutilla a 20 pt es texto grande: alcanza AA (>= 3) sobre su caja y AAA
-    // sobre el crema, que es donde se usa.
-    expect(contrast(PRICE_TEXT_COLOR, BOX_COLOR)).toBeGreaterThanOrEqual(3);
-    expect(contrast(PRICE_TEXT_COLOR, LABEL_BACKGROUND_COLOR)).toBeGreaterThanOrEqual(4.5);
+    // El importe comparte el cacao del código, así que conserva el mismo AAA.
+    expect(contrast(PRICE_TEXT_COLOR, BOX_COLOR)).toBeGreaterThanOrEqual(7);
+    expect(contrast(PRICE_TEXT_COLOR, LABEL_BACKGROUND_COLOR)).toBeGreaterThanOrEqual(7);
     // Y el borde cacao de la caja se distingue del relleno.
     expect(contrast(BOX_BORDER_COLOR, BOX_COLOR)).toBeGreaterThanOrEqual(7);
   });

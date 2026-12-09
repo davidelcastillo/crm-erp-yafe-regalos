@@ -97,7 +97,9 @@ export function BranchSelector({
 
   const selectedName =
     selectedBranchId === null
-      ? "Todas las sucursales"
+      ? hideAllOption
+        ? "Elegí una sucursal"
+        : "Todas las sucursales"
       : branches.find((b) => b.id === selectedBranchId)?.name ?? "Sucursal no encontrada";
 
   function handleSelect(id: number | null) {
@@ -166,7 +168,7 @@ export function BranchSelector({
             ref={panelRef}
             role="listbox"
             style={{ position: "fixed", left: rect.left, top: rect.top, width: rect.width }}
-            className="z-[60] max-h-60 overflow-y-auto rounded-xl border border-hairline bg-surface shadow-lg"
+            className="z-[100] max-h-60 overflow-y-auto rounded-xl border border-hairline bg-surface shadow-xl ring-1 ring-black/5"
           >
             {!hideAllOption && (
               <button

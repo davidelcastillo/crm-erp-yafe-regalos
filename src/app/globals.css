@@ -39,7 +39,7 @@
      Las pantallas usan estos nombres (`bg-surface`, `text-ink-muted`,
      `border-hairline`) y no el hex: el día que cambie la paleta —o que entre el
      tema oscuro— se cambia acá y no en cada componente. Los valores son los
-     tonos ya aprobados de STYLE.md; ningún token inventa un color nuevo.
+     tonos ya aprobados de DESIGN.md; ningún token inventa un color nuevo.
      ========================================================================== */
   --surface: var(--palette-white);
   --surface-soft: #f7f7f7;
@@ -56,12 +56,16 @@
      sobre la superficie. Existe como token para que la onda del SVG pueda
      rellenarse con el mismo color en los dos temas. */
   --surface-tint: #f9e7ea; /* tinte rosa tenue de las páginas con degradé */
+  /* Superficies del sistema v2: la crema hundida de los asides y tarjetas
+     internas, y el riel de los controles segmentados. */
+  --surface-inset: #f7efea;
+  --surface-track: #f1e6e1;
 
   /* ==========================================================================
      COLORES DE ESTADO Y DE MARCA
 
      No son "un color lindo": cada uno está elegido por su contraste medido
-     (tabla en STYLE.md) y vive acá para que el tema oscuro pueda darle su par
+     (tabla en DESIGN.md) y vive acá para que el tema oscuro pueda darle su par
      sin tocar ni un componente. Los badges de estado por producto que se pintan
      con `style={{}}` (no con clases) quedan como excepción declarada, porque
      Tailwind no genera clases dinámicas.
@@ -75,6 +79,13 @@
   --error: #8e1f28;
   --error-surface: #f6d5d7;
   --error-ink: #8e1f28;
+  /* Pasteles de estado del sistema v2: fondo de chip y de tile. El texto va con
+     `positive` / `warning` / `negative` / `neutral-ink`, todos ≥ 6:1 sobre su
+     pastel. Sin par oscuro todavía: el tema oscuro sigue congelado. */
+  --positive-surface: #e3efe3;
+  --warning-surface: #fbe7c8;
+  --neutral-surface: #ece6e4;
+  --neutral-ink: #4a4a4a;
   --info: #5e4e4b; /* neutro: la marca no define un azul informativo */
   /* Tonos "vivos" de estado: los de los badges con texto blanco y los puntos
      indicadores. NO se usan para texto sobre fondo claro; para eso están
@@ -121,7 +132,7 @@
    Mismo sistema, otro par de valores: cada token semántico recibe su tono oscuro
    y ningún componente cambia. El bloque va después de `:root` porque la
    especificidad es la misma y gana el último. Los contrastes medidos están en la
-   tabla de STYLE.md.
+   tabla de DESIGN.md.
    ============================================================================ */
 [data-theme="dark"] {
   --surface: #15171c;
@@ -194,6 +205,12 @@
   --color-hairline-soft: var(--hairline-soft);
   --color-ink-body: var(--ink-body);
   --color-surface-tint: var(--surface-tint);
+  --color-surface-inset: var(--surface-inset);
+  --color-surface-track: var(--surface-track);
+  --color-positive-surface: var(--positive-surface);
+  --color-warning-surface: var(--warning-surface);
+  --color-neutral-surface: var(--neutral-surface);
+  --color-neutral-ink: var(--neutral-ink);
   --color-accent: var(--accent);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
@@ -271,7 +288,7 @@
    parchear con `!` cada vez. */
 @layer components {
 
-/* Marca: dos degradés con usos distintos (reglas de contraste en STYLE.md).
+/* Marca: dos degradés con usos distintos (reglas de contraste en DESIGN.md).
    - `brand-gradient` (claro, TEXTO OSCURO): encabezados de las páginas.
      Polkalina's variante A: crema → rosa, texto cacao (8:1 sobre rosa).
    - `brand-gradient-strong`: texto grande recortado del PageHeader. */
@@ -292,7 +309,7 @@
 }
 
 /* Interacción sobre el degradé claro: se oscurece un poco en vez de cambiar de
-   tono, así el texto oscuro conserva el contraste (ver STYLE.md). */
+   tono, así el texto oscuro conserva el contraste (ver DESIGN.md). */
 .brand-gradient-hover {
   transition: filter 200ms ease;
 }
@@ -307,7 +324,9 @@
    Toda la forma y el color de un botón viven acá: en el componente se elige la
    variante (`className="btn btn-primary"`) y el layout (ancho, `flex-1`) lo sigue
    decidiendo el componente. Los colores están elegidos por contraste medido: cada
-   texto blanco llega a 4.5:1 (tabla completa en STYLE.md).
+   texto blanco llega a 4.5:1 (tabla completa en DESIGN.md).
+   El radio es píldora: es la forma de la marca en el kit `polkalinas-html` y en la
+   tienda pública, y el sistema interno la sigue en vez de tener su propia forma.
    ============================================================================ */
 .btn {
   display: inline-flex;
@@ -317,7 +336,7 @@
   min-height: 44px;
   padding: 0.5rem 1rem;
   border: 0;
-  border-radius: 0.75rem;
+  border-radius: 9999px;
   font-size: 0.875rem;
   line-height: 1.25rem;
   font-weight: 500;
@@ -395,30 +414,33 @@
   height: 2.75rem;
 }
 
-/* Círculo: para el cerrar de un modal, donde el cuadrado se ve pesado.
-   Va después de `.btn` a propósito: este CSS no está en una capa, así que el
-   radio del base pisa la utilidad `rounded-full` de Tailwind y hay que ganarle
-   con otra clase del sistema. */
+/* Círculo explícito para el cerrar de un modal. Ahora que `.btn` ya es píldora
+   esto no cambia nada, y se conserva porque los componentes lo declaran.
+   Va después de `.btn` a propósito: este CSS gana sobre la utilidad
+   `rounded-full` de Tailwind, así un componente no puede achatarlo sin querer. */
 .btn-round {
   border-radius: 9999px;
 }
 
-/* Botón flotante de "agregar": el único que conserva el degradé claro, porque es
-   un círculo grande y el texto oscuro sostiene el contraste. */
+/* Botón flotante de "agregar": píldora de frutilla como la del kit
+   (`polkalinas-html/sistema/prendas.html`), con el «+» y la palabra visible.
+   El alto mínimo de 56 px y el padding de 20 px vienen del mockup; el ancho lo
+   pone el texto, y el `max-width` evita que se salga de un celular de 390 px. */
 .btn-fab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 3.5rem;
-  height: 3.5rem;
+  gap: 0.5rem;
+  min-height: 56px;
+  max-width: calc(100vw - 3rem);
+  padding: 0 20px;
   border: 0;
   border-radius: 9999px;
-  background-image: linear-gradient(
-    to right,
-    var(--palette-brand-celeste),
-    var(--palette-brand-rosa)
-  );
-  color: var(--palette-near-black);
+  background-color: var(--palette-brand-rosa-fuerte);
+  color: var(--palette-light-surface);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
   box-shadow: var(--shadow-card);
   cursor: pointer;
   transition: filter 200ms ease, transform 100ms ease;
@@ -431,6 +453,13 @@
 
 .btn-fab:active {
   transform: scale(0.96);
+}
+
+/* El anillo de foco del sistema es de frutilla; sobre un fondo frutilla no se
+   vería, así que acá va en cacao con la misma forma. */
+.btn-fab:focus-visible {
+  outline: 2px solid var(--palette-near-black);
+  outline-offset: 2px;
 }
 
 /* Cuadrado chico para controles que van dentro de un campo (el «+» de un
@@ -556,11 +585,10 @@
   filter: brightness(1.12) saturate(1.02);
 }
 
-/* El FAB repite el degradé a mano y su icono era `near-black`: sobre el degradé
-   oscuro el trazo tiene que ser claro. */
+/* El FAB ya no repite un degradé: la píldora de frutilla con texto crema se lee
+   igual en los dos temas, así que en oscuro solo cambia el hover. */
 [data-theme="dark"] .btn-fab {
-  background-image: linear-gradient(to right, #6b21a8, #9d174d);
-  color: var(--ink);
+  color: var(--palette-light-surface);
 }
 
 [data-theme="dark"] .btn-fab:hover {

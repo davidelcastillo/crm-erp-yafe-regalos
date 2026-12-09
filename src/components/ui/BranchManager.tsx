@@ -62,7 +62,20 @@ function escapeHtml(value: string) {
     .replace(/'/g, "&#039;");
 }
 
-export function BranchManager({ branches }: { branches: Branch[] }) {
+/**
+ * Lista y formulario de sucursales. La página que lo hospeda puede tener su
+ * propia acción primaria en el encabezado (v2): en ese caso pasa
+ * `createRequest` con un número que cambia en cada clic, y el alta que ya vive
+ * acá se abre sola. Sin ese prop, el componente dibuja su propio botón, como en
+ * `/sucursales/[id]`.
+ */
+export function BranchManager({
+  branches,
+  createRequest,
+}: {
+  branches: Branch[];
+  createRequest?: number;
+}) {
   const [mode, setMode] = useState<Mode>("list");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -75,6 +88,20 @@ export function BranchManager({ branches }: { branches: Branch[] }) {
   if (prevBranches !== branches) {
     setPrevBranches(branches);
     setList(branches);
+  }
+
+  // El encabezado de la página pide el alta con un número que cambia en cada
+  // clic: al verlo distinto se abre el mismo formulario de siempre. Se deriva
+  // en el render, como la copia de arriba, para no encadenar renders desde un
+  // efecto. Depende solo del pedido, no de `mode`, para no reabrirlo.
+  const [pedidoAtendido, setPedidoAtendido] = useState(createRequest);
+  if (createRequest !== pedidoAtendido) {
+    setPedidoAtendido(createRequest);
+    if (createRequest) {
+      setForm(EMPTY_FORM);
+      setMode("create");
+      setError(null);
+    }
   }
 
   function openCreate() {
@@ -200,10 +227,14 @@ export function BranchManager({ branches }: { branches: Branch[] }) {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-ink mb-1">
+              <label
+                htmlFor="sucursal-nombre"
+                className="block text-sm font-medium text-ink mb-1"
+              >
                 Nombre
               </label>
               <input
+                id="sucursal-nombre"
                 type="text"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -216,10 +247,14 @@ export function BranchManager({ branches }: { branches: Branch[] }) {
 
             {mode === "create" && (
               <div>
-                <label className="block text-sm font-medium text-ink mb-1">
+                <label
+                  htmlFor="sucursal-codigo"
+                  className="block text-sm font-medium text-ink mb-1"
+                >
                   Código
                 </label>
                 <input
+                  id="sucursal-codigo"
                   type="text"
                   value={form.code}
                   onChange={(e) => setForm({ ...form, code: e.target.value })}
@@ -235,10 +270,14 @@ export function BranchManager({ branches }: { branches: Branch[] }) {
             )}
 
             <div>
-              <label className="block text-sm font-medium text-ink mb-1">
+              <label
+                htmlFor="sucursal-direccion"
+                className="block text-sm font-medium text-ink mb-1"
+              >
                 Dirección
               </label>
               <input
+                id="sucursal-direccion"
                 type="text"
                 value={form.address ?? ""}
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
@@ -249,10 +288,14 @@ export function BranchManager({ branches }: { branches: Branch[] }) {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-ink mb-1">
+              <label
+                htmlFor="sucursal-telefono"
+                className="block text-sm font-medium text-ink mb-1"
+              >
                 Teléfono
               </label>
               <input
+                id="sucursal-telefono"
                 type="text"
                 value={form.phone ?? ""}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -263,10 +306,14 @@ export function BranchManager({ branches }: { branches: Branch[] }) {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-ink mb-1">
+              <label
+                htmlFor="sucursal-email"
+                className="block text-sm font-medium text-ink mb-1"
+              >
                 Email
               </label>
               <input
+                id="sucursal-email"
                 type="email"
                 value={form.email ?? ""}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -323,19 +370,21 @@ export function BranchManager({ branches }: { branches: Branch[] }) {
   // ---- List View ----
   return (
     <div>
-      {/* El título de la página lo pone `PageHeader`: acá va solo la acción.
-          En celular ocupa todo el ancho; desde desktop va a la derecha. */}
-      <div className="mb-4 flex sm:justify-end">
-        <button
-          onClick={openCreate}
-          className="btn btn-primary w-full sm:w-auto"
-        >
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-          Nueva sucursal
-        </button>
-      </div>
+      {/* Con acción propia (sin `createRequest`) el botón va acá, arriba de la
+          lista: la página que pasa el pedido ya la tiene en su encabezado. */}
+      {createRequest === undefined && (
+        <div className="mb-4 flex sm:justify-end">
+          <button
+            onClick={openCreate}
+            className="btn btn-primary w-full sm:w-auto"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            Nueva sucursal
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="mb-4 bg-negative/10 border border-negative/30 rounded-lg p-3 text-negative text-sm">
@@ -349,109 +398,189 @@ export function BranchManager({ branches }: { branches: Branch[] }) {
           <p className="mt-2 text-sm">Crea tu primera sucursal para empezar</p>
         </div>
       ) : (
-        <ul className="space-y-4">
+        // Grilla del kit: 1 columna en el celular, 2 desde `md` y 3 desde `xl`.
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-5 xl:grid-cols-3">
           {list.map((branch) => (
             <li
               key={branch.id}
-              className="glass rounded-2xl border border-hairline-soft p-4"
+              // Borde de 1 px y ningún sombreado: borde o sombra, nunca las dos.
+              className="flex min-w-0 flex-col gap-3 rounded-[18px] border border-hairline bg-surface p-4 md:p-5"
             >
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base font-semibold text-ink break-words">
-                      {branch.name}
-                    </h3>
-                    {branch.id === 1 && (
-                      <span
-                        className="px-2 py-0.5 rounded text-xs font-medium"
-                        style={{
-                          backgroundColor: BRANCH_STATUS_TONES.principal.background,
-                          color: BRANCH_STATUS_TONES.principal.color,
-                        }}
-                      >
-                        {BRANCH_STATUS_TONES.principal.label}
-                      </span>
-                    )}
-                    {!branch.isActive && (
-                      <span
-                        className="px-2 py-0.5 rounded text-xs"
-                        style={{
-                          backgroundColor: BRANCH_STATUS_TONES.inactive.background,
-                          color: BRANCH_STATUS_TONES.inactive.color,
-                        }}
-                      >
-                        {BRANCH_STATUS_TONES.inactive.label}
-                      </span>
-                    )}
-                    {branch.isPublic === true && (
-                      <span
-                        className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
-                        style={{
-                          backgroundColor: BRANCH_STATUS_TONES.public.background,
-                          color: BRANCH_STATUS_TONES.public.color,
-                        }}
-                      >
-                        {BRANCH_STATUS_TONES.public.label}
-                      </span>
-                    )}
-                  </div>
-                  {branch.address && (
-                    <p className="text-sm text-ink-muted mt-1 break-words">{branch.address}</p>
-                  )}
-                  <div className="flex gap-x-3 gap-y-1 mt-1 text-xs text-ink-muted flex-wrap">
-                    {branch.phone && <span className="break-words">{branch.phone}</span>}
-                    {branch.email && <span className="break-words">{branch.email}</span>}
-                  </div>
-                </div>
-
-                {/* Estado y acciones: envuelven en celular chico, sin scroll horizontal.
-                    Desde desktop van alineadas al centro de la tarjeta y a la derecha. */}
-                <div className="flex flex-wrap items-center justify-start gap-2 md:shrink-0 md:justify-end">
-                  <Link
-                    href={`/sucursal/${branch.id}/inventory`}
-                    aria-label={`Ver portal de ${branch.name}`}
-                    className="btn btn-secondary flex-1 md:flex-none"
+              {/* Encabezado de la tarjeta: ícono del local, nombre y edición. */}
+              <div className="flex items-start gap-3">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-rosa text-ink">
+                  <svg
+                    className="h-6 w-6"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
                   >
-                    Portal
-                  </Link>
+                    <path d="M3 9l2-5h14l2 5z M4 9v11h16V9 M10 20v-5h4v5" />
+                  </svg>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate font-display text-xl italic text-ink">
+                    {branch.name}
+                  </h2>
+                  <p className="truncate text-sm text-ink-muted">
+                    {branch.code ? `Código ${branch.code}` : "Sin código"}
+                  </p>
+                </div>
+                <button
+                  onClick={() => openEdit(branch)}
+                  aria-label={`Editar ${branch.name}`}
+                  className="-mr-2 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-surface-strong"
+                >
+                  <svg
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4" />
+                  </svg>
+                </button>
+              </div>
 
+              {/* Estado: las tres marcas que la lista ya tenía, cada una con su
+                  palabra (el color no es el único portador del estado). */}
+              <div className="flex flex-wrap gap-1.5">
+                {branch.id === 1 && (
+                  <span
+                    className="rounded-full px-2.5 py-1 text-xs font-medium"
+                    style={{
+                      backgroundColor: BRANCH_STATUS_TONES.principal.background,
+                      color: BRANCH_STATUS_TONES.principal.color,
+                    }}
+                  >
+                    {BRANCH_STATUS_TONES.principal.label}
+                  </span>
+                )}
+                {!branch.isActive && (
+                  <span
+                    className="rounded-full px-2.5 py-1 text-xs"
+                    style={{
+                      backgroundColor: BRANCH_STATUS_TONES.inactive.background,
+                      color: BRANCH_STATUS_TONES.inactive.color,
+                    }}
+                  >
+                    {BRANCH_STATUS_TONES.inactive.label}
+                  </span>
+                )}
+                {branch.isPublic === true && (
+                  <span
+                    className="rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: BRANCH_STATUS_TONES.public.background,
+                      color: BRANCH_STATUS_TONES.public.color,
+                    }}
+                  >
+                    {BRANCH_STATUS_TONES.public.label}
+                  </span>
+                )}
+              </div>
+
+              {/* Datos: dirección, teléfono y email con el ícono del kit. Son
+                  `p` y no `li`: la tarjeta ya es el ítem de la lista. */}
+              <div className="flex flex-col gap-1.5 text-sm">
+                {branch.address && (
+                  <p className="flex items-center gap-2">
+                    <svg
+                      className="h-4 w-4 shrink-0 text-ink-muted"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z M12 8a2 2 0 1 0 0 4a2 2 0 1 0 0-4z" />
+                    </svg>
+                    <span className="truncate">{branch.address}</span>
+                  </p>
+                )}
+                {branch.phone && (
+                  <p className="flex items-center gap-2">
+                    <svg
+                      className="h-4 w-4 shrink-0 text-ink-muted"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 5a2 2 0 012-2h2l2 5-2 1a11 11 0 006 6l1-2 5 2v2a2 2 0 01-2 2A16 16 0 013 5z" />
+                    </svg>
+                    <span className="truncate">{branch.phone}</span>
+                  </p>
+                )}
+                {branch.email && (
+                  <p className="flex items-center gap-2">
+                    <svg
+                      className="h-4 w-4 shrink-0 text-ink-muted"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 6h16v12H4z M4 7l8 6 8-6" />
+                    </svg>
+                    <span className="truncate">{branch.email}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Acciones de la tarjeta: el portal público y lo destructivo.
+                  Envuelven en celular chico, sin scroll horizontal. */}
+              <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+                <Link
+                  href={`/sucursal/${branch.id}/inventory`}
+                  aria-label={`Ver portal de ${branch.name}`}
+                  className="btn btn-secondary min-h-10 flex-1 px-3.5 text-sm sm:flex-none"
+                >
+                  Portal
+                </Link>
+
+                {branch.id !== 1 && (
                   <button
-                    onClick={() => openEdit(branch)}
-                    aria-label={`Editar ${branch.name}`}
-                    className="btn btn-secondary btn-icon"
+                    onClick={() => {
+                      Swal.fire({
+                        title: "Eliminar sucursal",
+                        text: "¿Estás seguro de que deseas eliminar esta sucursal? Esta acción no se puede deshacer.",
+                        icon: "warning",
+                        showCancelButton: true,
+                        confirmButtonColor: "var(--palette-brand-action)",
+                        cancelButtonColor: "var(--palette-secondary-gray)",
+                        confirmButtonText: "Sí, eliminar",
+                        cancelButtonText: "Cancelar",
+                      }).then((result) => {
+                        if (result.isConfirmed) {
+                          handleDelete(branch.id);
+                        }
+                      });
+                    }}
+                    aria-label={`Eliminar ${branch.name}`}
+                    className="btn btn-danger btn-icon"
                   >
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                     </svg>
                   </button>
-
-                  {branch.id !== 1 && (
-                    <button
-                      onClick={() => {
-                        Swal.fire({
-                          title: "Eliminar sucursal",
-                          text: "¿Estás seguro de que deseas eliminar esta sucursal? Esta acción no se puede deshacer.",
-                          icon: "warning",
-                          showCancelButton: true,
-                          confirmButtonColor: "var(--palette-brand-action)",
-                          cancelButtonColor: "var(--palette-secondary-gray)",
-                          confirmButtonText: "Sí, eliminar",
-                          cancelButtonText: "Cancelar",
-                        }).then((result) => {
-                          if (result.isConfirmed) {
-                            handleDelete(branch.id);
-                          }
-                        });
-                      }}
-                      aria-label={`Eliminar ${branch.name}`}
-                      className="btn btn-danger btn-icon"
-                    >
-                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
             </li>
           ))}

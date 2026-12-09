@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T18:51:34Z",
+  "title": "Design System: Polkalinas",
+  "extensions": {
+    "colorMeta": {
+      "cacao": {
+        "role": "primary",
+        "displayName": "Cacao Etiqueta",
+        "canonical": "oklch(31% 0.030 25)",
+        "tonalRamp": [
+          "oklch(15% 0.030 25)",
+          "oklch(25% 0.030 25)",
+          "oklch(31% 0.030 25)",
+          "oklch(40% 0.028 25)",
+          "oklch(52% 0.024 25)",
+          "oklch(66% 0.018 25)",
+          "oklch(82% 0.012 25)",
+          "oklch(95% 0.006 25)"
+        ]
+      },
+      "frutilla": {
+        "role": "primary",
+        "displayName": "Frutilla de Precio",
+        "canonical": "oklch(55% 0.170 22)",
+        "tonalRamp": [
+          "oklch(15% 0.100 22)",
+          "oklch(25% 0.140 22)",
+          "oklch(35% 0.160 22)",
+          "oklch(45% 0.170 22)",
+          "oklch(55% 0.170 22)",
+          "oklch(70% 0.130 22)",
+          "oklch(85% 0.070 22)",
+          "oklch(95% 0.030 22)"
+        ]
+      },
+      "rosa": {
+        "role": "secondary",
+        "displayName": "Rosa Papel",
+        "canonical": "oklch(85% 0.055 10)",
+        "tonalRamp": [
+          "oklch(15% 0.030 10)",
+          "oklch(25% 0.045 10)",
+          "oklch(35% 0.055 10)",
+          "oklch(45% 0.060 10)",
+          "oklch(55% 0.060 10)",
+          "oklch(70% 0.058 10)",
+          "oklch(85% 0.055 10)",
+          "oklch(96% 0.020 10)"
+        ]
+      },
+      "crema": {
+        "role": "neutral",
+        "displayName": "Crema Papel",
+        "canonical": "oklch(97.6% 0.008 60)",
+        "tonalRamp": [
+          "oklch(15% 0.030 60)",
+          "oklch(25% 0.030 60)",
+          "oklch(35% 0.028 60)",
+          "oklch(45% 0.025 60)",
+          "oklch(55% 0.020 60)",
+          "oklch(70% 0.015 60)",
+          "oklch(85% 0.012 60)",
+          "oklch(97.6% 0.008 60)"
+        ]
+      },
+      "suave": {
+        "role": "neutral",
+        "displayName": "Suave de Metadato",
+        "canonical": "oklch(45% 0.030 30)",
+        "tonalRamp": [
+          "oklch(15% 0.030 30)",
+          "oklch(25% 0.030 30)",
+          "oklch(35% 0.030 30)",
+          "oklch(45% 0.030 30)",
+          "oklch(55% 0.026 30)",
+          "oklch(70% 0.018 30)",
+          "oklch(85% 0.010 30)",
+          "oklch(95% 0.006 30)"
+        ]
+      },
+      "borde": {
+        "role": "neutral",
+        "displayName": "Borde de Panel",
+        "canonical": "oklch(89% 0.014 20)",
+        "tonalRamp": [
+          "oklch(15% 0.020 20)",
+          "oklch(25% 0.022 20)",
+          "oklch(35% 0.022 20)",
+          "oklch(45% 0.020 20)",
+          "oklch(55% 0.018 20)",
+          "oklch(70% 0.016 20)",
+          "oklch(89% 0.014 20)",
+          "oklch(97% 0.008 20)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Fraunces Itálica",
+        "purpose": "Firma de marca: logo, títulos de página, etiquetas de sección y precios. Nunca en párrafos ni botones."
+      },
+      "headline": {
+        "displayName": "Fraunces Título",
+        "purpose": "Títulos de página del mundo tienda; en el sistema interno, font-display sin itálica."
+      },
+      "title": {
+        "displayName": "Work Sans Semibold",
+        "purpose": "Encabezados de tarjeta y subtítulos."
+      },
+      "body": {
+        "displayName": "Work Sans Cuerpo",
+        "purpose": "Todo el texto y los datos. 16 px es el piso."
+      },
+      "label": {
+        "displayName": "Work Sans Etiqueta",
+        "purpose": "Chips, badges y metadatos."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-rest",
+        "value": "rgba(0,0,0,0.02) 0 0 0 1px, rgba(0,0,0,0.04) 0 2px 6px, rgba(0,0,0,0.1) 0 4px 8px",
+        "purpose": "Tarjetas del sistema interno. El mundo tienda es plano en reposo."
+      },
+      {
+        "name": "hover",
+        "value": "rgba(0,0,0,0.08) 0 4px 12px",
+        "purpose": "Elevación al interactuar con una superficie."
+      }
+    ],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "Curva funcional por defecto." },
+      { "name": "ease-enter", "value": "cubic-bezier(0.05, 0.7, 0.1, 1)", "purpose": "Lo que aparece: desacelera." },
+      { "name": "ease-exit", "value": "cubic-bezier(0.3, 0, 0.8, 0.15)", "purpose": "Lo que se va: acelera." },
+      { "name": "duration-fast", "value": "150ms", "purpose": "Cambio de estado de color o filtro." },
+      { "name": "duration-base", "value": "250ms", "purpose": "Entrada de modal y menú lateral." },
+      { "name": "duration-slow", "value": "400ms", "purpose": "Revelado de tema en círculo." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1240px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "La única acción primaria de la pantalla. Píldora de cacao con texto crema.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Registrar venta</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 12px 22px; border-radius: 999px; border: 2px solid transparent; font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 600; line-height: 1.25; cursor: pointer; transition: filter 150ms ease, transform 100ms ease; touch-action: manipulation; } .ds-btn:active { transform: scale(0.98); } .ds-btn:focus-visible { outline: 3px solid var(--palette-brand-rosa-fuerte, #C8323C); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.5; cursor: not-allowed; } .ds-btn-primary { background-color: var(--palette-brand-action, #4A2C2A); color: var(--palette-light-surface, #FFF6F0); } .ds-btn-primary:hover:not(:disabled) { filter: brightness(1.08); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Cancelar, volver o una alternativa. Píldora transparente con borde de cacao.",
+      "html": "<button class=\"ds-btn ds-btn-secondary\">Cancelar</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 12px 22px; border-radius: 999px; font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 600; line-height: 1.25; cursor: pointer; transition: filter 150ms ease, transform 100ms ease; touch-action: manipulation; } .ds-btn:active { transform: scale(0.98); } .ds-btn:focus-visible { outline: 3px solid var(--palette-brand-rosa-fuerte, #C8323C); outline-offset: 2px; } .ds-btn-secondary { background-color: transparent; color: var(--palette-near-black, #4A2C2A); border: 2px solid var(--palette-near-black, #4A2C2A); } .ds-btn-secondary:hover:not(:disabled) { background-color: var(--palette-brand-rosa, #F2C4CC); }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Acción destructiva o irreversible. Frutilla oscura, nunca un rojo de sistema.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">Eliminar prenda</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 12px 22px; border-radius: 999px; border: 2px solid transparent; font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 600; line-height: 1.25; cursor: pointer; transition: filter 150ms ease, transform 100ms ease; touch-action: manipulation; } .ds-btn:active { transform: scale(0.98); } .ds-btn:focus-visible { outline: 3px solid var(--palette-near-black, #4A2C2A); outline-offset: 2px; } .ds-btn-danger { background-color: var(--palette-deep-rausch, #A8262F); color: var(--palette-light-surface, #FFF6F0); } .ds-btn-danger:hover:not(:disabled) { background-color: #8E1F28; }"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": null,
+      "description": "Target circular de 44 px para editar, cerrar o abrir el menú.",
+      "html": "<button class=\"ds-icon-btn\" aria-label=\"Abrir menú\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg></button>",
+      "css": ".ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background-color: transparent; color: var(--palette-near-black, #4A2C2A); cursor: pointer; transition: background-color 150ms ease; } .ds-icon-btn:hover { background-color: var(--palette-brand-rosa, #F2C4CC); } .ds-icon-btn:focus-visible { outline: 3px solid var(--palette-brand-rosa-fuerte, #C8323C); outline-offset: 2px; }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Filtro de categoría de la tienda. El estado activo invierte a cacao.",
+      "html": "<div class=\"ds-chips\"><a class=\"ds-chip ds-chip-active\" href=\"#\">Ropa</a><a class=\"ds-chip\" href=\"#\">Peluches</a><a class=\"ds-chip\" href=\"#\">Accesorios</a></div>",
+      "css": ".ds-chips { display: flex; gap: 8px; flex-wrap: wrap; } .ds-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--hairline, #EADAD6); background-color: var(--surface, #FFFFFF); color: var(--palette-near-black, #4A2C2A); font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; } .ds-chip:hover { background-color: var(--palette-brand-rosa, #F2C4CC); } .ds-chip:focus-visible { outline: 3px solid var(--palette-brand-rosa-fuerte, #C8323C); outline-offset: 2px; } .ds-chip-active { background-color: var(--palette-near-black, #4A2C2A); border-color: var(--palette-near-black, #4A2C2A); color: var(--palette-light-surface, #FFF6F0); } .ds-chip-active:hover { background-color: var(--palette-near-black, #4A2C2A); }"
+    },
+    {
+      "name": "Product Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Ficha de prenda: imagen, título, precio en serif itálica y estado.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-media\"></div><div class=\"ds-card-body\"><h3 class=\"ds-card-title\">Campera de jean</h3><p class=\"ds-card-price\">$18.000</p><span class=\"ds-badge ds-badge-ok\">En stock</span></div></article>",
+      "css": ".ds-card { width: 240px; border-radius: 18px; border: 1px solid var(--hairline, #EADAD6); background-color: var(--surface, #FFFFFF); overflow: hidden; } .ds-card-media { aspect-ratio: 3 / 4; background-color: var(--palette-brand-rosa, #F2C4CC); } .ds-card-body { display: flex; flex-direction: column; gap: 6px; padding: 16px; } .ds-card-title { margin: 0; font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 16px; font-weight: 600; color: var(--palette-near-black, #4A2C2A); } .ds-card-price { margin: 0; font-family: Fraunces, ui-serif, Georgia, serif; font-style: italic; font-size: 22px; line-height: 1.2; color: var(--palette-brand-rosa-fuerte, #C8323C); } .ds-badge { align-self: flex-start; padding: 4px 10px; border-radius: 999px; font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 12px; font-weight: 600; } .ds-badge-ok { background-color: #E3EFE3; color: #2F5B33; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": null,
+      "description": "Estado con palabra, nunca solo color. Cuatro pares medidos más arena para reservado.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge-ok\">En stock</span><span class=\"ds-badge ds-badge-warn\">Reservada</span><span class=\"ds-badge ds-badge-bad\">Agotada</span><span class=\"ds-badge ds-badge-neutral\">Entregado</span></div>",
+      "css": ".ds-badges { display: flex; gap: 8px; flex-wrap: wrap; } .ds-badge { display: inline-flex; padding: 4px 10px; border-radius: 999px; font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; } .ds-badge-ok { background-color: #E3EFE3; color: #2F5B33; } .ds-badge-warn { background-color: #FBE7C8; color: #7A4A06; } .ds-badge-bad { background-color: #F6D5D7; color: #8E1F28; } .ds-badge-neutral { background-color: #ECE6E4; color: #5E4E4B; }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "field-select",
+      "description": "Buscador de píldora de la tienda; el foco pasa el borde a cacao.",
+      "html": "<form class=\"ds-search\" role=\"search\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m16.5 16.5 4 4\"/></svg><input class=\"ds-search-input\" type=\"search\" placeholder=\"Buscar prendas, peluches…\" aria-label=\"Buscar en el catálogo\"><button class=\"ds-search-go\" type=\"submit\">Buscar</button></form>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 10px; } .ds-search svg { flex-shrink: 0; color: var(--palette-secondary-gray, #76574F); } .ds-search-input { min-height: 44px; width: 100%; padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--palette-border-gray, #8A6E68); background-color: var(--surface, #FFFFFF); color: var(--palette-near-black, #4A2C2A); font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 16px; } .ds-search-input::placeholder { color: var(--palette-secondary-gray, #76574F); } .ds-search-input:focus-visible { outline: none; border-color: var(--palette-near-black, #4A2C2A); box-shadow: 0 0 0 3px rgba(200, 50, 60, 0.35); } .ds-search-go { min-height: 44px; flex-shrink: 0; padding: 12px 20px; border: 0; border-radius: 999px; background-color: var(--palette-near-black, #4A2C2A); color: var(--palette-light-surface, #FFF6F0); font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; } .ds-search-go:hover { filter: brightness(1.08); }"
+    },
+    {
+      "name": "Bottom Navigation",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "Máximo 5 destinos, 44 px de target, activo en frutilla semibold.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Navegación principal\"><a class=\"ds-nav-item ds-nav-active\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg><span>Panel</span></a><a class=\"ds-nav-item\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\"><path d=\"M20 12V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v5\"/><path d=\"M4 12h16v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z\"/><circle cx=\"9\" cy=\"9\" r=\"1.2\"/></svg><span>Prendas</span></a><a class=\"ds-nav-item\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\"><rect x=\"3\" y=\"6\" width=\"18\" height=\"13\" rx=\"2.5\"/><path d=\"M3 10h18\"/><circle cx=\"17\" cy=\"14.5\" r=\"1.2\"/></svg><span>Caja</span></a></nav>",
+      "css": ".ds-nav { display: flex; align-items: stretch; border-top: 1px solid var(--hairline, #EADAD6); background-color: var(--palette-light-surface, #FFF6F0); padding-bottom: env(safe-area-inset-bottom); } .ds-nav-item { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; padding: 6px 4px; text-decoration: none; color: var(--palette-secondary-gray, #76574F); font-family: 'Work Sans', ui-sans-serif, system-ui, sans-serif; font-size: 11px; font-weight: 500; } .ds-nav-item:focus-visible { outline: 3px solid var(--palette-brand-rosa-fuerte, #C8323C); outline-offset: -3px; } .ds-nav-active { color: var(--palette-brand-rosa-fuerte, #C8323C); font-weight: 600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "El taller de etiquetas",
+    "overview": "Polkalinas es un taller, no una plataforma. La forma lo dice: papel crema de fondo, bordes de cacao de 2 px como el contorno de una etiqueta cosida, píldoras para todo lo que se toca, y una serif itálica que firma los títulos como quien escribe a mano el precio en un cartón. La marca viene de la ropa de segunda intervenida: nada de vidrio corporativo, nada de degradés fríos, nada de gris azulado.\n\nLa otra mitad de la frase —preciso en los datos— es igual de vinculante. El sistema carga stock, ventas, deudas y caja: el número tiene que leerse de un saque, con contraste medido y sin adorno encima. El calor vive en la paleta, la tipografía y la geometría; nunca en un dato dudoso ni en un estado comunicado solo por color.",
+    "keyCharacteristics": [
+      "Crema como superficie, cacao como tinta, frutilla como único acento de acción y precio.",
+      "Píldora (999px) para todo lo que se toca; radios suaves solo en tarjetas y paneles.",
+      "Serif itálica como firma: títulos, etiquetas de sección y precios.",
+      "Plano por defecto: la profundidad la da el borde, no la sombra.",
+      "Cada estado lleva su palabra además de su color."
+    ],
+    "rules": [
+      {
+        "name": "La Regla del Contraste Medido",
+        "body": "Ningún par de color entra al sistema sin un ratio calculado y escrito. Frutilla sobre rosa (3.41:1) y suave sobre rosa (4.17:1) están prohibidos como texto; si la combinación hace falta, el texto va en cacao.",
+        "section": "colors"
+      },
+      {
+        "name": "La Regla del Acento Único",
+        "body": "Frutilla aparece en precios, acción y foco. No hay segundo acento de color: la jerarquía la hacen el tamaño, el cacao y el espacio.",
+        "section": "colors"
+      },
+      {
+        "name": "La Regla del Estado con Palabra",
+        "body": "Un estado nunca se comunica solo con color: el badge siempre lleva su texto. Los tonos ok/alerta/error/neutro son texto sobre su superficie pastel; los -strong son relleno con texto blanco y no se usan como texto sobre fondo claro.",
+        "section": "colors"
+      },
+      {
+        "name": "La Regla de la Itálica Firmada",
+        "body": "La itálica de Fraunces es identidad, no énfasis. No se usa dentro de párrafos, ni en botones, ni en tablas; sí en títulos, precios y etiquetas de sección.",
+        "section": "typography"
+      },
+      {
+        "name": "La Regla del Plano en Reposo",
+        "body": "Una superficie no lleva sombra hasta que el usuario interactúa con ella. En el mundo tienda no la lleva nunca.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do usar los tokens semánticos (bg-surface, text-ink-muted, border-hairline) y no el hex: la paleta cambia en un solo lugar y el tema oscuro hereda el par.",
+      "Do mantener 44 px de alto mínimo en todo lo que se toca, y 16 px de fuente como piso en campos.",
+      "Do verificar el contraste antes de introducir un par nuevo, y anotar el ratio.",
+      "Do acompañar cada estado con su palabra además del color.",
+      "Do usar la píldora para acciones y chips, y la serif itálica solo como firma.",
+      "Do respetar prefers-reduced-motion: en este sistema apaga toda animación, no solo las de entrada."
+    ],
+    "donts": [
+      "Don't usar Rausch #ff385c ni Airbnb Cereal: son la herencia anterior al rebranding y no pertenecen a este mundo.",
+      "Don't poner frutilla como texto sobre rosa (3.41:1) ni suave sobre rosa (4.17:1).",
+      "Don't usar borde #EADAD6 para delimitar un control: es decorativo, va borde-control #8A6E68.",
+      "Don't usar los tonos -strong como texto sobre fondo claro.",
+      "Don't usar vidrio sobre blanco puro: ahí no se distingue del fondo.",
+      "Don't comunicar un estado solo por color, ni esconder un destino de navegación en vez de reubicarlo.",
+      "Don't salir de la paleta con rojos de sistema (#dc2626, #b91c1c): lo destructivo es frutilla oscura #A8262F."
+    ]
+  }
+}

@@ -1,10 +1,10 @@
 /**
  * @jest-environment jsdom
  *
- * ClientesList — el buscador es un bloque propio, no la primera fila de la lista
- * (S16). El estado de la búsqueda vive acá porque la página es un Server
- * Component, así que la tarjeta de vidrio va adentro de la lista, antes de las
- * cards de clientes.
+ * ClientesList — el panel blanco de `/clientes` (T3, R1) abre con su fila de
+ * filtros —el buscador— y sigue con la lista. Antes el buscador tenía su propia
+ * tarjeta de vidrio suelta; la cáscara no admite vidrio (R2), así que el mismo
+ * bloque pasa a ser la primera fila del panel y la búsqueda se conserva.
  */
 import { render, screen } from "@testing-library/react";
 import type { Customer } from "@prisma/client";
@@ -29,17 +29,22 @@ const customers = [
   },
 ] as unknown as Customer[];
 
-describe("ClientesList — buscador en su propia tarjeta (S16)", () => {
-  it("el buscador tiene su tarjeta de vidrio, separada de las cards de clientes", () => {
+describe("ClientesList — buscador y lista dentro del panel (T3)", () => {
+  it("el buscador abre el panel y las tarjetas viven adentro", () => {
     render(<ClientesList initialCustomers={customers} />);
 
     const buscador = screen.getByPlaceholderText("Buscar por nombre o apellido...");
-    const tarjeta = buscador.closest(".glass-strong");
+    const panel = buscador.closest("[data-panel-clientes]");
 
-    // Es un bloque de vidrio reforzado…
-    expect(tarjeta).not.toBeNull();
-    // …y las cards de clientes quedan fuera de esa tarjeta.
-    const card = screen.getByRole("heading", { name: "Ana Pérez" }).closest(".glass");
-    expect(tarjeta?.contains(card)).toBe(false);
+    expect(panel).not.toBeNull();
+    // La tarjeta del cliente es parte de la misma superficie.
+    const card = screen.getByRole("heading", { name: "Ana Pérez" });
+    expect(panel?.contains(card)).toBe(true);
+  });
+
+  it("no queda vidrio en el panel", () => {
+    const { container } = render(<ClientesList initialCustomers={customers} />);
+
+    expect(container.querySelector("[class*='glass']")).toBeNull();
   });
 });

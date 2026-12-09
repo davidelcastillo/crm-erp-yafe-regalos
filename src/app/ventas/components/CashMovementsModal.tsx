@@ -5,6 +5,7 @@ import Swal from "sweetalert2";
 import { getCashMovements, registerCashMovement } from "@/app/actions/cash";
 import { getUser } from "@/actions/auth";
 import { toLocalDateKey } from "@/lib/dates";
+import { formatearMonto } from "@/lib/format";
 import { BranchPicker } from "@/components/ui/BranchPicker";
 
 /**
@@ -55,8 +56,6 @@ const TIPOS: Array<{ value: Tipo; label: string; ayuda: string }> = [
   { value: "INGRESO", label: "Ingreso", ayuda: "Entra plata a la caja" },
   { value: "EGRESO", label: "Egreso", ayuda: "Sale plata de la caja" },
 ];
-
-const plata = (monto: number) => `$${monto.toFixed(2)}`;
 
 export const CashMovementsModal = ({
   open,
@@ -149,7 +148,7 @@ export const CashMovementsModal = ({
     if (result.success) {
       await Swal.fire({
         title: tipo === "INGRESO" ? "Ingreso registrado" : "Egreso registrado",
-        text: `${plata(monto)} en la caja de la sucursal`,
+        text: `${formatearMonto(monto)} en la caja de la sucursal`,
         icon: "success",
         confirmButtonColor: "var(--palette-brand-action)",
       });
@@ -170,23 +169,25 @@ export const CashMovementsModal = ({
 
   return (
     <div
-      className="fixed inset-0 bg-scrim backdrop-blur-md z-[60] flex items-center justify-center"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cash-movements-title"
     >
+      {/* Cáscara del kit: blanco, radio de modal, sin vidrio y con el velo suave
+          de 2 px (S8: «el blur de atras no tan fuerte»). */}
       <div
-        className="bg-surface w-full max-w-xl md:max-w-3xl rounded-2xl p-6 animate-scale-in max-h-[90vh] md:max-h-[85vh] overflow-y-auto"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[22px] bg-surface p-6 shadow-[0_24px_48px_-16px_rgba(74,44,42,0.45)] animate-scale-in md:max-h-[85vh] md:max-w-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-4">
-          <h2 id="cash-movements-title" className="text-xl font-semibold text-ink">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="cash-movements-title" className="font-display text-2xl italic leading-tight text-ink">
             Movimientos de caja
           </h2>
           <button
             type="button"
             onClick={handleClose}
-            className="btn btn-icon btn-round hover:bg-surface-strong"
+            className="btn btn-icon btn-round text-ink-muted hover:bg-surface-inset"
             aria-label="Cerrar"
           >
             <svg className="w-6 h-6 text-ink-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -230,19 +231,20 @@ export const CashMovementsModal = ({
                 en lugar de la franja en blanco debajo del formulario. */}
             <form
               onSubmit={handleSubmit}
-              className="order-2 rounded-2xl border border-hairline bg-surface-soft p-4 md:order-1 md:sticky md:top-4"
+              className="order-2 rounded-2xl border border-hairline bg-surface-strong p-4 md:order-1 md:sticky md:top-4"
             >
-              <h3 className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+              <h3 className="text-xs font-semibold uppercase tracking-[.12em] text-ink-muted">
                 ¿Entra o sale plata?
               </h3>
-              <div className="mt-3 flex gap-2">
+              {/* Control segmentado del kit: riel hundido y un solo segmento activo. */}
+              <div className="mt-3 flex gap-1 rounded-xl bg-surface-track p-1">
                 {TIPOS.map((opcion) => (
                   <button
                     key={opcion.value}
                     type="button"
                     onClick={() => setTipo(opcion.value)}
                     aria-pressed={tipo === opcion.value}
-                    className={`btn flex-1 ${
+                    className={`btn flex-1 rounded-[10px] ${
                       tipo === opcion.value ? "btn-active" : "btn-ghost"
                     }`}
                   >
@@ -263,7 +265,7 @@ export const CashMovementsModal = ({
                     id="cm-metodo"
                     value={method}
                     onChange={(e) => setMethod(e.target.value)}
-                    className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-hairline bg-surface focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm touch-manipulation appearance-none cursor-pointer"
+                    className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-border-gray bg-surface text-base focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all touch-manipulation appearance-none cursor-pointer"
                   >
                     {METODOS.map((m) => (
                       <option key={m.value} value={m.value} className="bg-surface text-ink">
@@ -285,7 +287,7 @@ export const CashMovementsModal = ({
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-hairline bg-surface focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm touch-manipulation"
+                    className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-border-gray bg-surface text-base focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all touch-manipulation"
                   />
                 </div>
               </div>
@@ -299,7 +301,7 @@ export const CashMovementsModal = ({
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-hairline bg-surface focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm touch-manipulation"
+                  className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-border-gray bg-surface text-base focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all touch-manipulation"
                 />
               </div>
 
@@ -314,7 +316,7 @@ export const CashMovementsModal = ({
                   onChange={(e) => setDetalle(e.target.value)}
                   maxLength={200}
                   placeholder="Motivo del movimiento"
-                  className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-hairline bg-surface focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm touch-manipulation"
+                  className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-border-gray bg-surface text-base focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all touch-manipulation"
                 />
               </div>
 
@@ -329,8 +331,8 @@ export const CashMovementsModal = ({
               </button>
             </form>
 
-            <section className="order-1 mt-4 rounded-2xl border border-hairline bg-surface-soft p-4 md:order-2 md:mt-0">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+            <section className="order-1 mt-4 rounded-2xl border border-hairline bg-surface-strong p-4 md:order-2 md:mt-0">
+              <h3 className="text-xs font-semibold uppercase tracking-[.12em] text-ink-muted">
                 Últimos movimientos de {sucursalElegida?.name ?? "la sucursal"}
               </h3>
 
@@ -339,21 +341,23 @@ export const CashMovementsModal = ({
                 <div className="flex items-baseline justify-between gap-4">
                   <dt className="text-sm text-ink-body">Ingresos</dt>
                   <dd className="text-sm font-semibold text-positive tabular-nums">
-                    {plata(totales.ingresos)}
+                    {formatearMonto(totales.ingresos)}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4">
                   <dt className="text-sm text-ink-body">Egresos</dt>
                   <dd className="text-sm font-semibold text-error tabular-nums">
-                    {plata(totales.egresos)}
+                    {formatearMonto(totales.egresos)}
                   </dd>
                 </div>
               </dl>
 
-              <div className="mt-3 flex items-baseline justify-between gap-4 border-t border-hairline pt-3">
-                <span className="text-sm font-medium text-ink">Saldo</span>
-                <span className="text-sm font-semibold text-ink tabular-nums">
-                  {plata(totales.balance)}
+              {/* El resumen del libro va en el amarillo del kit (S8): es el número
+                  que el dueño mira para saber cuánta plata quedó en la caja. */}
+              <div className="mt-3 flex items-baseline justify-between gap-4 rounded-xl bg-warning-surface px-3 py-2">
+                <span className="text-sm font-semibold text-warning">Saldo</span>
+                <span className="font-display text-xl tabular-nums text-warning">
+                  {formatearMonto(totales.balance)}
                 </span>
               </div>
 
@@ -388,7 +392,7 @@ export const CashMovementsModal = ({
                       }`}
                     >
                       {m.type === "INGRESO" ? "+" : "-"}
-                      {plata(m.amount)}
+                      {formatearMonto(m.amount)}
                     </span>
                   </li>
                 ))}

@@ -50,7 +50,7 @@ interface ProductFormProps {
  *  - There is NO `stock` field on Product anymore (stock lives in BranchInventory
  *    per branch). The HU2 create mode no longer asks for initial stock.
  *
- * Style tokens: Airbnb-inspired per STYLE.md (Rausch accent, ink text, 44px
+ * Style tokens: Airbnb-inspired per DESIGN.md (Rausch accent, ink text, 44px
  * tap targets, bottom-sheet modal `rounded-t-3xl` on mobile).
  */
 export function ProductForm({ product, branches, onClose, onSuccess }: ProductFormProps) {

@@ -17,7 +17,7 @@ jest.mock("@/app/actions/stockControl", () => ({
   getStockControl: jest.fn(),
   saveStockControlCounts: jest.fn(),
   closeStockControl: jest.fn(),
-  getLastClosedStockControl: jest.fn(),
+  getClosedStockControls: jest.fn(),
 }));
 
 jest.mock("@/components/ui/BranchPicker", () => ({
@@ -39,7 +39,14 @@ jest.mock("@/components/ui/BranchPicker", () => ({
 }));
 
 jest.mock("@/app/actions/branch", () => ({
-  getBranchOptions: jest.fn(async () => ({ success: true, data: [{ id: 1, name: "Centro" }] })),
+  // Dos sucursales: la lista de controles anteriores las muestra a las dos (S14).
+  getBranchOptions: jest.fn(async () => ({
+    success: true,
+    data: [
+      { id: 1, name: "Centro" },
+      { id: 2, name: "Depósito" },
+    ],
+  })),
 }));
 
 jest.mock("@/lib/utils/stock-control-pdf", () => ({
@@ -48,13 +55,13 @@ jest.mock("@/lib/utils/stock-control-pdf", () => ({
 
 import {
   closeStockControl,
-  getLastClosedStockControl,
+  getClosedStockControls,
   getStockControl,
   saveStockControlCounts,
   startStockControl,
 } from "@/app/actions/stockControl";
 
-const mockUltimo = getLastClosedStockControl as jest.MockedFunction<typeof getLastClosedStockControl>;
+const mockAnteriores = getClosedStockControls as jest.MockedFunction<typeof getClosedStockControls>;
 const mockIniciar = startStockControl as jest.MockedFunction<typeof startStockControl>;
 const mockDetalle = getStockControl as jest.MockedFunction<typeof getStockControl>;
 const mockGuardar = saveStockControlCounts as jest.MockedFunction<typeof saveStockControlCounts>;
@@ -87,7 +94,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   // El orden elegido se recuerda en el navegador: cada caso arranca limpio.
   window.localStorage.clear();
-  mockUltimo.mockResolvedValue({ success: true, data: { id: 4, closedAt: "2026-01-11T12:00:00.000Z", closedBy: "qa" } } as never);
+  mockAnteriores.mockResolvedValue({
+    success: true,
+    data: [
+      { id: 4, branchId: 1, branchName: "Centro", closedAt: "2026-01-11T12:00:00.000Z", closedBy: "qa" },
+    ],
+  } as never);
   mockIniciar.mockResolvedValue({ success: true, data: { controlId: 9, branchId: 1, status: "DRAFT", startedAt: "2026-01-10T12:00:00.000Z", reused: false } } as never);
   mockDetalle.mockResolvedValue({ success: true, data: control } as never);
   mockGuardar.mockResolvedValue({ success: true, data: { saved: 2 } } as never);
@@ -120,7 +132,9 @@ describe("Control de stock por sucursal", () => {
   it("sin sucursal pide elegir una y no abre ningún control", async () => {
     render(<ControlStockPage />);
 
-    expect(screen.getByText(/Paso 1 de 2 · Elegí la sucursal/)).toBeInTheDocument();
+    // La página del kit abre con el paso 1 a la vista: elegir la sucursal. Antes
+    // el rótulo era «Paso 1 de 2 · Elegí la sucursal», del encabezado viejo.
+    expect(screen.getByRole("heading", { name: "Elegí la sucursal" })).toBeInTheDocument();
     // La sucursal se elige en la lista del paso 1, no en un desplegable del encabezado.
     expect(await screen.findByRole("button", { name: "Centro" })).toBeInTheDocument();
     expect(
@@ -128,6 +142,8 @@ describe("Control de stock por sucursal", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Iniciar control" })).not.toBeInTheDocument();
     expect(mockIniciar).not.toHaveBeenCalled();
+    // La lista de la página se ve desde el primer momento, con o sin sucursal.
+    expect(screen.getByRole("heading", { name: "Controles anteriores" })).toBeInTheDocument();
   });
 
   it("muestra el último control cerrado y abre el borrador de esa sucursal", async () => {
@@ -321,14 +337,105 @@ describe("Control de stock por sucursal", () => {
   });
 });
 
-describe("Control de stock: volver al inventario a la vista", () => {
-  it("ofrece el regreso sin tener que abrir el menú ☰", async () => {
+describe("Control de stock: controles anteriores (S14)", () => {
+  it("lista todos los controles cerrados, de todas las sucursales y del más nuevo al más viejo", async () => {
+    // El dueño pidió «los controles anteriores»: una sucursal puede tener más de
+    // uno y la lista los muestra a todos, no solo al último.
+    mockAnteriores.mockResolvedValue({
+      success: true,
+      data: [
+        { id: 7, branchId: 2, branchName: "Depósito", closedAt: "2026-02-20T12:00:00.000Z", closedBy: "duenia" },
+        { id: 4, branchId: 1, branchName: "Centro", closedAt: "2026-01-11T12:00:00.000Z", closedBy: "qa" },
+        { id: 2, branchId: 1, branchName: "Centro", closedAt: "2025-12-01T12:00:00.000Z", closedBy: "qa" },
+      ],
+    } as never);
+
+    render(<ControlStockPage />);
+
+    const fechas = await screen.findAllByText(/^\d{2}\/\d{2}\/\d{4}$/);
+    expect(fechas.map((nodo) => nodo.textContent)).toEqual([
+      "20/02/2026",
+      "11/01/2026",
+      "01/12/2025",
+    ]);
+    expect(screen.getByText("Depósito · duenia")).toBeInTheDocument();
+    expect(screen.getAllByText("Centro · qa")).toHaveLength(2);
+    expect(screen.getAllByText("Cerrado")).toHaveLength(3);
+    // El resumen de la cáscara son los datos de la lista (R6).
+    expect((await screen.findAllByText("3 controles anteriores")).length).toBeGreaterThan(0);
+    // Una sola lectura del historial para todas las sucursales.
+    expect(mockAnteriores).toHaveBeenCalledWith({});
+    expect(mockAnteriores).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin cierres dice que todavía no hay controles anteriores", async () => {
+    mockAnteriores.mockResolvedValue({ success: true, data: [] } as never);
+
+    render(<ControlStockPage />);
+
+    expect(await screen.findByText("Todavía no hay controles cerrados.")).toBeInTheDocument();
+    expect((await screen.findAllByText("0 controles anteriores")).length).toBeGreaterThan(0);
+  });
+
+  it("abre el control de la sucursal elegida, no el de la primera de la lista", async () => {
+    render(<ControlStockPage />);
+
+    // El paso 1 sigue siendo elegir la sucursal: el inicio aparece después.
+    fireEvent.click(await screen.findByRole("button", { name: "Depósito" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Iniciar control" }));
+
+    await waitFor(() => expect(mockIniciar).toHaveBeenCalledWith({ branchId: 2 }));
+  });
+});
+
+describe("Control de stock: salida de cada vista (S22)", () => {
+  it("el listado ya no repite el regreso al inventario que vive en la cáscara", async () => {
     render(<ControlStockPage />);
     await screen.findByRole("button", { name: "Centro" });
 
-    // El usuario lo reportó escondido en el menú: ahora tiene que estar a la vista.
-    const volver = screen.getByRole("link", { name: /Volver al inventario/ });
-    expect(volver).toHaveAttribute("href", "/inventario");
+    // La navegación de la sección está en el sidebar y en el menú ☰: el botón de
+    // abajo del encabezado duplicaba el destino y el dueño pidió sacarlo (S22).
+    expect(screen.queryByRole("link", { name: /Volver al inventario/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Volver al inventario/ })).not.toBeInTheDocument();
+  });
+
+  it("el conteo vuelve al listado de controles y no al inventario", async () => {
+    await abrirControl();
+
+    expect(screen.queryByRole("link", { name: /Volver al inventario/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Volver a los controles" }));
+
+    // El paso anterior real del conteo es el listado, no la página del inventario.
+    expect(screen.getByRole("heading", { name: "Controles anteriores" })).toBeInTheDocument();
+    expect(screen.queryByText("Centro · control #9")).not.toBeInTheDocument();
+  });
+
+  it("no duplica la salida cuando el control ya se cerró", async () => {
+    mockCerrar.mockResolvedValue({
+      success: true,
+      data: {
+        receipt: {
+          controlId: 9,
+          branchId: 1,
+          branchName: "Centro",
+          branchCode: "CE",
+          closedAt: "2026-01-12T12:00:00.000Z",
+          reason: null,
+          adjustedCount: 0,
+          pendingCount: 0,
+          items: [],
+        },
+      },
+    } as never);
+
+    await abrirControl();
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar control" }));
+    await screen.findByText(/Control cerrado:/);
+
+    // Una sola salida a la vista, aunque el panel de cierre ya no tenga la suya.
+    expect(screen.getAllByRole("button", { name: /Volver/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Volver a los controles" })).toBeInTheDocument();
   });
 });
 

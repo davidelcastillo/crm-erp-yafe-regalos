@@ -4,7 +4,8 @@
  * usa para filtrar el listado (bug 2 del usuario: «para compras si listar todos
  * los productos (excepto de los que estan desactivados)»).
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { ICONO_DE_RUTA } from '@/components/ui/navIcons';
 import ComprasPage from './page';
 
 const mockGetProducts = jest.fn();
@@ -84,5 +85,41 @@ describe("Compras: forma de la carga y degradé decorativo (S2/S10)", () => {
 
     mockGetProducts.mockReset();
     mockGetPurchases.mockReset();
+  });
+});
+
+describe('Compras: cáscara cacao compartida (S5, S3)', () => {
+  it('mientras carga ya está el sidebar de la cáscara con Compras activa', () => {
+    mockGetProducts.mockReturnValue(new Promise(() => {}));
+    mockGetPurchases.mockReturnValue(new Promise(() => {}));
+
+    render(<ComprasPage />);
+
+    const secciones = screen.getByRole('navigation', { name: 'Secciones' });
+    const enlaceCompras = within(secciones).getByRole('link', { name: /Compras/ });
+    expect(enlaceCompras).toHaveAttribute('aria-current', 'page');
+    // El sidebar dibuja el ícono del sistema v2, el mismo que la barra del celular.
+    expect(enlaceCompras.querySelector('path')?.getAttribute('d')).toBe(
+      ICONO_DE_RUTA['/compras']
+    );
+    // La navegación no espera a los datos: el mismo caso cubre la carga (S3).
+    expect(screen.getByText('Cargando compras...')).toBeInTheDocument();
+
+    mockGetProducts.mockReset();
+    mockGetPurchases.mockReset();
+  });
+
+  it('al terminar, el resumen de la cáscara dice el recuento real de compras', async () => {
+    mockGetPurchases.mockResolvedValue({
+      success: true,
+      data: [{ id: 1 }, { id: 2 }],
+    });
+
+    render(<ComprasPage />);
+
+    // El resumen va en la barra cacao del celular y en el encabezado de escritorio.
+    expect(await screen.findAllByText('2 compras registradas')).toHaveLength(2);
+    // Y no queda el degradé de marca de la etapa anterior (S5, R2).
+    expect(document.querySelector('.brand-gradient')).toBeNull();
   });
 });

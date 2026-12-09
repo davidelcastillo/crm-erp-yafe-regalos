@@ -9,6 +9,7 @@
  */
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import ReportesPage from './page';
+import ReportesLoading from './loading';
 
 const mockGetReportes = jest.fn();
 const mockPush = jest.fn();
@@ -88,12 +89,12 @@ const abrir = async (params: Record<string, string> = {}) =>
   render(await ReportesPage({ searchParams: Promise.resolve(params) }));
 
 describe('Reportes — encabezado', () => {
-  it('titula «Clientas y reportes» con la aclaración de que es de la dueña', async () => {
+  it('titula «Reportes» con la aclaración de que es de la dueña', async () => {
     await abrir();
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Clientas y reportes' })
-    ).toBeInTheDocument();
+    // En el celular el título lo lleva la barra cacao de la cáscara; en
+    // escritorio, el encabezado grande de la página.
+    expect(screen.getAllByRole('heading', { level: 1, name: 'Reportes' })).toHaveLength(2);
     expect(screen.getByText('Solo la dueña ve costos y ganancias')).toBeInTheDocument();
   });
 
@@ -177,30 +178,29 @@ describe('Reportes — encabezado', () => {
   });
 });
 
-describe('Reportes — el encabezado respira (dueño: amontonado en celular y PC)', () => {
-  it('separa el bloque de título del de filtros y lo deja apilar en celular', async () => {
+describe('Reportes — filtros del kit', () => {
+  it('separa el título de los filtros y arma el período como control segmentado', async () => {
     await abrir();
 
-    const titulo = screen.getByRole('heading', { level: 1, name: 'Clientas y reportes' });
+    const titulo = screen.getAllByRole('heading', { level: 1, name: 'Reportes' })[0];
     const filtros = screen.getByTestId('reportes-filtros');
 
     // Bloques distintos: el título no envuelve a los filtros ni al revés.
     expect(titulo).not.toContainElement(filtros);
     expect(filtros).not.toContainElement(titulo);
-    // En celular los filtros bajan a su propia línea, con separador y aire.
+    // En celular los filtros apilan; desde `sm` van en una fila.
     expect(filtros.className).toContain('flex-col');
-    expect(filtros.className).toContain('border-t');
-    expect(filtros.className).toContain('pt-3');
-    // En escritorio la fila se alinea abajo (el label del selector ya no deja
-    // los tabs colgando) y el conjunto se centra: ningún control huérfano.
-    expect(filtros.className).toContain('md:[&>div]:items-end');
-    expect(filtros.className).toContain('[&>div]:justify-center');
+    expect(filtros.className).toContain('sm:flex-row');
 
-    // El selector y los tres tabs viven en el bloque de filtros.
-    expect(within(filtros).getByRole('button', { name: 'Todas las sucursales' })).toBeInTheDocument();
+    // El período es el control segmentado del v2, con su track y `aria-pressed`.
+    const periodo = within(filtros).getByRole('group', { name: 'Período' });
+    expect(periodo.className).toContain('bg-surface-track');
     for (const tab of ['Este mes', 'Mes anterior', 'Últimos 3 meses']) {
-      expect(within(filtros).getByRole('button', { name: tab })).toBeInTheDocument();
+      const boton = within(periodo).getByRole('button', { name: tab });
+      expect(boton.className).toContain('aria-pressed:bg-surface');
     }
+    // El selector de sucursal sigue en la misma fila de filtros.
+    expect(within(filtros).getByRole('button', { name: 'Todas las sucursales' })).toBeInTheDocument();
   });
 
   it('el subtítulo no se pega al encabezado (sin márgenes negativos)', async () => {
@@ -209,6 +209,54 @@ describe('Reportes — el encabezado respira (dueño: amontonado en celular y PC
     const subtitulo = screen.getByText('Solo la dueña ve costos y ganancias');
     expect(subtitulo.className).not.toContain('-mt-1');
     expect(subtitulo.className).toContain('mt-1');
+  });
+});
+
+describe('Reportes — cáscara cacao compartida (S13)', () => {
+  it('activa Reportes en el sidebar de la cáscara', async () => {
+    await abrir();
+
+    const secciones = screen.getByRole('navigation', { name: 'Secciones' });
+    expect(within(secciones).getByRole('link', { name: /Reportes/ })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+
+  it('el resumen de la cáscara es un dato real de la página', async () => {
+    await abrir();
+
+    expect(screen.getByText('$ 845.000 en 62 ventas')).toBeInTheDocument();
+  });
+
+  it('sin datos no inventa cifras en el resumen ni rompe la cáscara', async () => {
+    mockGetReportes.mockResolvedValue({ success: false, error: 'Error al obtener los reportes' });
+
+    await abrir();
+
+    expect(screen.getByText('Sin datos del período')).toBeInTheDocument();
+  });
+
+  it('no queda el degradé ni el vidrio de la etapa anterior', async () => {
+    await abrir();
+
+    expect(document.querySelector('.brand-gradient')).toBeNull();
+    expect(document.querySelector('.glass')).toBeNull();
+  });
+});
+
+describe('Reportes — carga', () => {
+  it('dibuja la cáscara real desde el primer frame con la forma de los paneles', () => {
+    render(<ReportesLoading />);
+
+    const secciones = screen.getByRole('navigation', { name: 'Secciones' });
+    expect(within(secciones).getByRole('link', { name: /Reportes/ })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    // El resumen dice «Cargando…» hasta que llegan los datos (R6).
+    expect(screen.getByText('Cargando…')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Cargando reportes...' })).toBeInTheDocument();
   });
 });
 
@@ -328,6 +376,6 @@ describe('Reportes — sin datos', () => {
     expect(
       screen.getByText('No se pudieron cargar los reportes. Probá de nuevo.')
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Clientas y reportes' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1, name: 'Reportes' }).length).toBeGreaterThan(0);
   });
 });

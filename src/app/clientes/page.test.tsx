@@ -1,7 +1,8 @@
 /**
- * La página de clientes conserva el listado y el estado vacío después del
- * cambio de estética. El encabezado compartido es parte de la estructura nueva
- * (banda de marca + hoja de vidrio), así que el título también se fija acá.
+ * La página de clientes conserva el listado y el estado vacío, ahora dentro de la
+ * cáscara del kit (T3): el `h1` aparece en la barra cacao del celular y en el
+ * encabezado de escritorio, así que hay dos títulos con el mismo nombre, igual
+ * que en `/reportes`.
  *
  * No se prueba CSS ni responsive: solo que los datos cargados se vean y que la
  * página no se rompa sin datos.
@@ -20,13 +21,13 @@ jest.mock('../actions/customer', () => ({
   getCustomerHistory: jest.fn(),
 }));
 
-// El encabezado compartido cierra sesión con la acción y navega con el router.
+// La cáscara cierra sesión con la acción y navega con el router.
 jest.mock('@/actions/auth', () => ({ logout: jest.fn() }));
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
 }));
 
-// El botón de alta usa SweetAlert; no se abre en estos casos.
+// El aviso del alta usa SweetAlert; no se abre en estos casos.
 jest.mock('sweetalert2', () => ({ fire: jest.fn() }));
 
 const ana = {
@@ -46,7 +47,8 @@ describe('ClientesPage', () => {
 
     render(await ClientesPage());
 
-    expect(screen.getByRole('heading', { name: 'Clientes' })).toBeInTheDocument();
+    // Uno es el `h1` de la barra cacao y el otro el del encabezado de escritorio.
+    expect(screen.getAllByRole('heading', { level: 1, name: 'Clientes' })).toHaveLength(2);
     expect(screen.getByText('Ana Pérez')).toBeInTheDocument();
   });
 
@@ -58,5 +60,17 @@ describe('ClientesPage', () => {
     expect(
       screen.getByText('No hay clientes aún. Toca + para agregar uno.')
     ).toBeInTheDocument();
+  });
+
+  it('el resumen de la cáscara son datos reales de la página', async () => {
+    mockGetCustomers.mockResolvedValue({
+      success: true,
+      data: [ana, { ...ana, id: 2, name: 'Beto', totalBalance: 1500 }],
+    });
+
+    render(await ClientesPage());
+
+    // 2 clientes · 1 con deuda · $ 1.500
+    expect(screen.getAllByText(/2 clientes · 1 con deuda · \$ 1\.500/).length).toBeGreaterThan(0);
   });
 });

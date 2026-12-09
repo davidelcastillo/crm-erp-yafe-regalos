@@ -338,26 +338,27 @@ export const StockAdjustmentModal = ({
 
   return (
     <div
-      className="fixed inset-0 bg-scrim backdrop-blur-md z-[60] flex items-center justify-center"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="stock-adjustment-title"
     >
+      {/* Cáscara del kit: blanco, radio de modal y velo suave de 2 px. */}
       <div
-        className="bg-surface w-full max-w-xl md:max-w-3xl rounded-2xl p-6 animate-scale-in max-h-[90vh] md:max-h-[85vh] overflow-y-auto"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[22px] bg-surface p-6 shadow-[0_24px_48px_-16px_rgba(74,44,42,0.45)] animate-scale-in md:max-h-[85vh] md:max-w-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-4">
+        <div className="mb-4 flex items-center justify-between">
           <h2
             id="stock-adjustment-title"
-            className="text-xl font-semibold text-ink"
+            className="font-display text-2xl italic leading-tight text-ink"
           >
             Entrada / salida de stock
           </h2>
           <button
             type="button"
             onClick={handleClose}
-            className="btn btn-icon btn-round hover:bg-surface-strong"
+            className="btn btn-icon btn-round text-ink-muted hover:bg-surface-inset"
             aria-label="Cerrar"
           >
             <svg
@@ -376,7 +377,7 @@ export const StockAdjustmentModal = ({
           </button>
         </div>
 
-        <p className="text-xs font-medium uppercase tracking-wide text-ink-muted mb-4">
+        <p className="mb-4 text-xs font-semibold uppercase tracking-[.12em] text-ink-muted">
           Paso {step} de 3
         </p>
 
@@ -397,19 +398,20 @@ export const StockAdjustmentModal = ({
               />
             </section>
 
-            <section className="mt-4 rounded-2xl border border-hairline bg-surface-soft p-4 md:mt-0 md:sticky md:top-4">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+            <section className="mt-4 rounded-2xl border border-hairline bg-surface-strong p-4 md:mt-0 md:sticky md:top-4">
+              <h3 className="text-xs font-semibold uppercase tracking-[.12em] text-ink-muted">
                 ¿Suma o resta stock?
               </h3>
 
-              <div className="mt-3 flex gap-2">
+              {/* Control segmentado del kit: riel hundido y un solo segmento activo. */}
+              <div className="mt-3 flex gap-1 rounded-xl bg-surface-track p-1">
                 {TIPOS.map((opcion) => (
                   <button
                     key={opcion.value}
                     type="button"
                     onClick={() => setTipo(opcion.value)}
                     aria-pressed={tipo === opcion.value}
-                    className={`btn ${tipo === opcion.value ? "btn-active" : "btn-ghost"} flex-1`}
+                    className={`btn ${tipo === opcion.value ? "btn-active" : "btn-ghost"} flex-1 rounded-[10px]`}
                   >
                     {opcion.label}
                   </button>
@@ -453,7 +455,7 @@ export const StockAdjustmentModal = ({
                 onChange={(e) => setBusqueda(e.target.value)}
                 placeholder="Buscar por nombre o código"
                 aria-label="Buscar producto"
-                className="w-full px-3 py-3 mb-3 min-h-[48px] rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm touch-manipulation"
+                className="mb-3 min-h-[48px] w-full rounded-xl border border-border-gray px-3 py-3 text-base outline-none transition-all focus:border-accent focus:ring-2 focus:ring-accent/30 touch-manipulation"
               />
 
               <div className="flex justify-center mb-3">
@@ -489,7 +491,7 @@ export const StockAdjustmentModal = ({
                     return (
                     <div
                       key={fila.id}
-                      className="p-3 rounded-xl hover:bg-surface-soft transition-colors"
+                      className="rounded-xl p-3 transition-colors hover:bg-surface-inset"
                     >
                       <div className="flex items-center gap-3 min-h-[44px]">
                         <input
@@ -526,7 +528,7 @@ export const StockAdjustmentModal = ({
                             disabled={!selectedIds.includes(fila.id) || pending}
                             aria-label={`Cantidad ${fila.name}`}
                             placeholder="0"
-                            className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
+                            className="w-20 rounded-xl border border-border-gray px-3 py-3 text-base tabular-nums text-right outline-none transition-all focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-40 disabled:cursor-not-allowed"
                           />
                         )}
                       </div>
@@ -560,7 +562,7 @@ export const StockAdjustmentModal = ({
                                 }
                                 disabled={!selectedIds.includes(fila.id) || pending}
                                 aria-label={`Cantidad ${nombreCombo(c)} de ${fila.name}`}
-                                className="w-20 px-3 py-3 rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm disabled:opacity-40 disabled:cursor-not-allowed tabular-nums text-right"
+                                className="w-20 rounded-xl border border-border-gray px-3 py-3 text-base tabular-nums text-right outline-none transition-all focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-40 disabled:cursor-not-allowed"
                               />
                             </div>
                           ))}
@@ -573,14 +575,15 @@ export const StockAdjustmentModal = ({
               )}
             </section>
 
-            <section className="mt-6 rounded-2xl border border-hairline bg-surface-soft p-4 md:mt-0 md:sticky md:top-4">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+            <section className="mt-6 rounded-2xl border border-hairline bg-surface-strong p-4 md:mt-0 md:sticky md:top-4">
+              <h3 className="text-xs font-semibold uppercase tracking-[.12em] text-ink-muted">
                 Resumen
               </h3>
 
-              <div className="mt-3 flex items-baseline justify-between gap-4">
-                <span className="text-sm text-ink-body">Unidades</span>
-                <span className="text-2xl font-bold text-ink tabular-nums">
+              {/* El resumen en el amarillo del kit (S8). */}
+              <div className="mt-3 flex items-baseline justify-between gap-4 rounded-xl bg-warning-surface px-3 py-2">
+                <span className="text-sm font-semibold text-warning">Unidades</span>
+                <span className="font-display text-2xl tabular-nums text-warning">
                   {totalUnidades}
                 </span>
               </div>
@@ -628,14 +631,14 @@ export const StockAdjustmentModal = ({
                   onChange={(e) => setMotivo(e.target.value)}
                   maxLength={200}
                   placeholder="Ej.: conteo físico, rotura, corrección"
-                  className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-hairline focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all text-sm touch-manipulation"
+                  className="w-full px-3 py-3 min-h-[48px] rounded-xl border border-border-gray text-base focus:border-accent focus:ring-2 focus:ring-accent/30 outline-none transition-all touch-manipulation"
                 />
 
                 {error && <p className="mt-3 text-sm text-error">{error}</p>}
               </section>
 
-              <section className="mt-4 rounded-2xl border border-hairline bg-surface-soft p-4 md:mt-0 md:sticky md:top-4">
-                <h3 className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+              <section className="mt-4 rounded-2xl border border-hairline bg-surface-strong p-4 md:mt-0 md:sticky md:top-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[.12em] text-ink-muted">
                   Detalle
                 </h3>
 
@@ -660,10 +663,10 @@ export const StockAdjustmentModal = ({
                   </div>
                 </dl>
 
-                {/* El número que importa: el total de unidades, más grande. */}
-                <div className="mt-3 flex items-baseline justify-between gap-4 border-t border-hairline pt-3">
-                  <span className="text-sm font-medium text-ink">Unidades</span>
-                  <span className="text-2xl font-bold text-ink tabular-nums">
+                {/* El número que importa, en el amarillo del resumen. */}
+                <div className="mt-3 flex items-baseline justify-between gap-4 rounded-xl bg-warning-surface px-3 py-2">
+                  <span className="text-sm font-semibold text-warning">Unidades</span>
+                  <span className="font-display text-2xl tabular-nums text-warning">
                     {totalUnidades}
                   </span>
                 </div>

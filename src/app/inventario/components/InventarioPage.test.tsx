@@ -479,91 +479,107 @@ describe("InventarioPage — acceso a inactivos desde PC (S1)", () => {
 
     // La tarjeta de celular ya existía; lo pedido es el acceso desde la barra
     // de PC, que es el contenedor `hidden md:flex` del encabezado.
-    const enlaces = screen.getAllByRole("link", { name: /^Inactivos/ });
-    const barraDePc = enlaces.filter((enlace) =>
-      enlace.parentElement?.className.includes("md:flex")
-    );
+    // Las acciones de la sección viven en el submenú de la barra de PC.
+    const barraDePc = within(
+      screen.getByRole("navigation", { name: "Secciones" })
+    ).getByRole("link", { name: /^Inactivos/ });
 
-    expect(barraDePc).toHaveLength(1);
-    expect(barraDePc[0]).toHaveAttribute("href", "/inventario/inactivos");
+    expect(barraDePc).toHaveAttribute("href", "/inventario/inactivos");
   });
 });
 
-describe("InventarioPage — un solo acceso a impresión (T3a-2)", () => {
-  it("la barra de PC tiene «Imprimir» y su paso de etiquetas abre el wizard", async () => {
+// T25/S24: el dueño sacó de /inventario las dos bandas de acción («Stock» e
+// «Imprimir»). La función no se perdió: entrada/salida y transferencia viven en
+// `/inventario/movimientos`, el control en `/inventario/control` y la lista de
+// precios y las etiquetas en `/etiquetas`. Cada caso de abajo afirma qué queda
+// en la página (el destino en el sidebar y en el ☰) en vez del botón que ya no.
+const navSecciones = () =>
+  within(screen.getByRole("navigation", { name: "Secciones" }));
+
+describe("InventarioPage — impresión y stock se navegan, no se abren desde acá (T25)", () => {
+  it("«Imprimir» salió de la barra: la función es el destino /etiquetas", async () => {
     await renderPage();
 
-    const botones = screen.getAllByRole("button", { name: /^Imprimir/ });
-    const barraDePc = botones.filter((boton) =>
-      boton.parentElement?.className.includes("md:flex")
+    // Antes esta barra abría el menú «Imprimir» con el wizard de etiquetas
+    // adentro; ahora la página de etiquetas hace ese trabajo (S24).
+    expect(navSecciones().queryByRole("button", { name: /^Imprimir/ })).toBeNull();
+    expect(navSecciones().getByRole("link", { name: "Etiquetas" })).toHaveAttribute(
+      "href",
+      "/etiquetas"
     );
-    expect(barraDePc).toHaveLength(1);
-
-    fireEvent.click(barraDePc[0]);
-    fireEvent.click(await screen.findByRole("button", { name: /Etiquetas de precio/ }));
-
-    expect(await screen.findByText("Etiquetas de precio")).toBeInTheDocument();
-    expect(screen.getByText(/paso 1 de 2/i)).toBeInTheDocument();
   });
 
-  it("la banda de celular tiene una sola tarjeta «Imprimir» con su pista", async () => {
+  it("la banda de celular ya no existe: sin tarjetas de acción ni wizard de etiquetas", async () => {
     await renderPage();
 
-    expect(screen.getAllByRole("button", { name: /Lista y etiquetas/ })).toHaveLength(1);
-  });
-});
-
-describe("InventarioPage — un solo acceso a stock (T3a-2)", () => {
-  it("la banda ofrece exactamente dos acciones: «Stock» e «Imprimir»", async () => {
-    await renderPage();
-
-    const banda = screen.getByRole("group", { name: "Acciones de la página" });
-
-    // Dos temas, no cuatro variantes del mismo trámite.
-    const controles = within(banda).getAllByRole("button");
-    expect(controles).toHaveLength(2);
-    expect(within(banda).getByRole("button", { name: /^Stock/ })).toBeInTheDocument();
-    expect(within(banda).getByRole("button", { name: /^Imprimir/ })).toBeInTheDocument();
-    // Ni una de las cuatro acciones viejas quedó suelta en la banda.
-    for (const vieja of ["Mover stock", "Entrada / Salida", "Exportar", "Etiquetas"]) {
-      expect(within(banda).queryByRole("button", { name: new RegExp(vieja) })).toBeNull();
-    }
-    // «Inactivos» sigue en el menú ☰, no como tarjeta suelta (2+1).
-    expect(within(banda).queryAllByRole("link")).toHaveLength(0);
-    expect(banda.textContent).not.toMatch(/inactivos/i);
-  });
-
-  it("«Stock» abre el menú con las tres opciones adentro", async () => {
-    await renderPage();
-
-    fireEvent.click(screen.getAllByRole("button", { name: /^Stock/ })[0]);
-
-    const menu = await screen.findByRole("dialog", { name: "Stock" });
+    // Ni el grupo de la banda, ni la pista de la tarjeta, ni el modal que abría.
     expect(
-      within(menu).getAllByRole("button", {
-        name: /Mover stock|Entrada \/ Salida|Control de stock/,
-      })
-    ).toHaveLength(3);
+      screen.queryByRole("group", { name: "Acciones de la página" })
+    ).toBeNull();
+    expect(screen.queryByText(/Lista y etiquetas/)).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Etiquetas de precio" })).toBeNull();
+    // La acción propia de la página sigue siendo el alta: no quedó sin acciones.
+    expect(screen.getByLabelText("Agregar producto")).toBeInTheDocument();
   });
 
-  it("«Control de stock» navega a /inventario/control y cierra el menú", async () => {
+  it("las funciones de stock son destinos del sidebar: movimientos y control", async () => {
     await renderPage();
 
-    fireEvent.click(screen.getAllByRole("button", { name: /^Stock/ })[0]);
-    fireEvent.click(await screen.findByRole("button", { name: /Control de stock/ }));
-
-    expect(mockPush).toHaveBeenCalledWith("/inventario/control");
-    expect(screen.queryByRole("dialog", { name: "Stock" })).not.toBeInTheDocument();
+    // Antes había un menú «Stock» de tres pasos; ahora son páginas propias. El
+    // conmutador «Stock bajo (N)» es otra cosa y sigue en el panel.
+    expect(
+      screen.queryByRole("button", { name: /Mover, entrada\/salida y control/ })
+    ).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Stock" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stock bajo (1)" })).toBeInTheDocument();
+    expect(navSecciones().getByRole("link", { name: "Movimientos de stock" })).toHaveAttribute(
+      "href",
+      "/inventario/movimientos"
+    );
+    expect(navSecciones().getByRole("link", { name: "Control de stock" })).toHaveAttribute(
+      "href",
+      "/inventario/control"
+    );
   });
 
-  it("«Mover stock» abre el diálogo de siempre y ya no muestra el menú", async () => {
+  it("los pasos del viejo menú de stock no quedan sueltos en la página", async () => {
     await renderPage();
 
-    fireEvent.click(screen.getAllByRole("button", { name: /^Stock/ })[0]);
-    fireEvent.click(await screen.findByRole("button", { name: /Mover stock/ }));
+    // «Mover stock» y «Entrada / Salida» eran pasos del menú: ya no hay botones
+    // que los abran desde inventario (entrada/salida es un movimiento).
+    for (const vieja of [/Mover stock/, /Entrada \/ Salida/]) {
+      expect(screen.queryByRole("button", { name: vieja })).toBeNull();
+    }
+    // El ☰ del celular sí lleva a la página donde se hacen: no se perdió el acceso.
+    fireEvent.click(screen.getByLabelText("Abrir menú"));
+    const menu = screen.getByLabelText("Menú de Inventario");
+    expect(
+      within(menu).getByRole("link", { name: "Movimientos de stock" })
+    ).toHaveAttribute("href", "/inventario/movimientos");
+  });
 
-    expect(await screen.findByRole("dialog", { name: "Mover Stock" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Stock" })).not.toBeInTheDocument();
+  it("«Control de stock» es un link de la navegación: la página ya no empuja la ruta", async () => {
+    await renderPage();
+
+    // Antes el paso «Control de stock» del menú hacía router.push; hoy el destino
+    // es un link real y la página no navega por su cuenta (R5).
+    expect(navSecciones().getByRole("link", { name: "Control de stock" })).toHaveAttribute(
+      "href",
+      "/inventario/control"
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("«Mover stock» ya no abre su modal acá: la transferencia vive en movimientos", async () => {
+    await renderPage();
+
+    // El modal de mover/transferir se retiró de la página junto con la banda; el
+    // archivo del componente sigue en components/ para la página de movimientos.
+    expect(screen.queryByRole("dialog", { name: "Mover Stock" })).toBeNull();
+    expect(navSecciones().getByRole("link", { name: "Movimientos de stock" })).toHaveAttribute(
+      "href",
+      "/inventario/movimientos"
+    );
   });
 });
 
@@ -581,41 +597,51 @@ describe("InventarioPage — «Inactivos» sigue en el menú ☰ (S3)", () => {
   });
 
   // Prueba visual del usuario (S18, U3): «Sacar control de stock del menu de
-  // hamburguesa, ya esta en los botones principales». Queda un solo acceso.
-  it("«Control de stock» ya no está en el menú ☰ porque vive en la banda", async () => {
+  // hamburguesa, ya esta en los botones principales». Desde T25 esos botones
+  // principales («Stock» e «Imprimir») salieron por pedido del dueño (S24), así
+  // que el ☰ y el sidebar son el único camino: el caso sigue afirmando eso.
+  it("«Control de stock» es un destino del menú ☰ y ya no un paso de «Stock»", async () => {
     await renderPage();
 
     fireEvent.click(screen.getByLabelText("Abrir menú"));
     const menu = screen.getByLabelText("Menú de Inventario");
 
-    expect(within(menu).queryByText(/control de stock/i)).toBeNull();
-
-    // No se perdió: sigue siendo el tercer paso del acceso «Stock».
-    fireEvent.click(screen.getByLabelText("Cerrar menú"));
-    fireEvent.click(screen.getAllByRole("button", { name: /^Stock/ })[0]);
     expect(
-      within(await screen.findByRole("dialog", { name: "Stock" })).getByRole("button", {
-        name: /Control de stock/,
+      within(menu).getByRole("link", { name: "Control de stock" })
+    ).toHaveAttribute("href", "/inventario/control");
+
+    // El menú de pasos de la página no existe más: no hay «Stock» que abrir.
+    fireEvent.click(screen.getByLabelText("Cerrar menú"));
+    expect(screen.queryByRole("dialog", { name: "Stock" })).toBeNull();
+    // Y el destino está también en el sidebar de escritorio, no sólo en el ☰.
+    expect(
+      within(screen.getByRole("navigation", { name: "Secciones" })).getByRole("link", {
+        name: "Control de stock",
       })
-    ).toBeInTheDocument();
+    ).toHaveAttribute("href", "/inventario/control");
   });
 });
 
-describe("Inventario: buscador en su propia tarjeta (S16)", () => {
-  it("el buscador vive en una tarjeta de vidrio propia, fuera de la hoja de la lista", async () => {
+describe("Inventario: buscador en la fila del encabezado (S16)", () => {
+  it("el buscador vive en la fila del encabezado, fuera del panel de la lista", async () => {
     render(<InventarioPage />);
 
     // Aparece recién cuando la página terminó de cargar (antes muestra esqueletos).
     const buscador = await screen.findByPlaceholderText("Buscar producto...");
-    // Su bloque es el de vidrio reforzado, separado del que contiene la lista.
-    expect(buscador.closest(".glass-strong")).not.toBeNull();
-    expect(buscador.closest('[class*="rounded-t-"]')).toBeNull();
+    // Pase visual 3: el encabezado es la fila del kit (`main-head`) y la página
+    // dejó de usar vidrio, así que la tarjeta `glass-strong` ya no existe. Lo que
+    // sigue valiendo es que el buscador está en el encabezado y no en el panel.
+    expect(buscador.closest("[data-inventario-head]")).not.toBeNull();
+    expect(buscador.closest("[data-inventario-panel]")).toBeNull();
+    expect(buscador.closest(".glass-strong")).toBeNull();
   });
 });
 
 // ---------------------------------------------------------------------------
-// Filtro por tipo de ítem (pedido del dueño: «filtrar las prendas, las que
-// tengan el código tipo RP…»). El tipo se lee de `Product.kind`, no del código.
+// Filtro por categoría (pedido del dueño: «el tipo lo saquemos directamente del
+// selector»). Una sola lista: las categorías de prenda (`CategoriaPrenda`) y
+// las de producto (`Category`) se juntan por nombre, porque son tablas
+// distintas y sus ids se pisan.
 // ---------------------------------------------------------------------------
 const prendaRemera = {
   ...createdProduct,
@@ -644,13 +670,7 @@ const categoriasPrenda = [
   { id: 6, name: "Pantalones", esUnicaPorDefecto: false, codePrefix: "RPI" },
 ];
 
-/** Abre el filtro «Tipo» y elige una de sus tres opciones. */
-async function elegirTipo(label: "Todos" | "Prendas" | "Productos") {
-  fireEvent.click(screen.getByRole("button", { name: "Tipo" }));
-  fireEvent.click(await screen.findByRole("button", { name: label }));
-}
-
-describe("InventarioPage — filtro por tipo de ítem (Prendas / Productos)", () => {
+describe("InventarioPage — filtro por categoría (prenda y producto)", () => {
   beforeEach(() => {
     mockGetProductsWithBranchStock.mockResolvedValue({
       success: true,
@@ -662,59 +682,35 @@ describe("InventarioPage — filtro por tipo de ítem (Prendas / Productos)", ()
     });
   });
 
-  it("«Prendas» deja solo los ítems con kind PRENDA", async () => {
+  it("la fila de filtros ya no tiene «Tipo»", async () => {
     await renderPage();
 
-    await elegirTipo("Prendas");
-
-    await waitFor(() => {
-      expect(screen.queryByText("Jabón de Avena")).not.toBeInTheDocument();
-    });
-    expect(screen.getByText("Remera Vintage")).toBeInTheDocument();
-    expect(screen.getByText("Pantalón Cargo")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tipo" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Categoría" })).toBeInTheDocument();
   });
 
-  it("«Productos» deja solo los ítems que no son prenda", async () => {
+  it("el selector de categoría junta las de prenda y las de producto", async () => {
     await renderPage();
 
-    await elegirTipo("Productos");
-
-    await waitFor(() => {
-      expect(screen.queryByText("Remera Vintage")).not.toBeInTheDocument();
-    });
-    expect(screen.queryByText("Pantalón Cargo")).not.toBeInTheDocument();
-    expect(screen.getByText("Jabón de Avena")).toBeInTheDocument();
-  });
-
-  it("«Todos» no filtra por tipo", async () => {
-    await renderPage();
-    await elegirTipo("Prendas");
-    await elegirTipo("Todos");
-
-    await waitFor(() => {
-      expect(screen.getByText("Jabón de Avena")).toBeInTheDocument();
-    });
-    expect(screen.getByText("Remera Vintage")).toBeInTheDocument();
-    expect(screen.getByText("Pantalón Cargo")).toBeInTheDocument();
-  });
-
-  it("con «Prendas» el selector de categoría lista las categorías de prenda y acota", async () => {
-    await renderPage();
-
-    await elegirTipo("Prendas");
     fireEvent.click(screen.getByRole("button", { name: "Categoría" }));
 
-    // La lista de categorías es la de prenda, no la de producto.
     expect(await screen.findByRole("button", { name: "Remeras" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pantalones" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Limpieza" })).not.toBeInTheDocument();
+    // La de producto sigue estando: la lista es una sola.
+    expect(screen.getByRole("button", { name: "Limpieza" })).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remeras" }));
+  it("elegir una categoría de prenda acota la lista por nombre", async () => {
+    await renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Categoría" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remeras" }));
 
     await waitFor(() => {
       expect(screen.queryByText("Pantalón Cargo")).not.toBeInTheDocument();
     });
     expect(screen.getByText("Remera Vintage")).toBeInTheDocument();
+    expect(screen.queryByText("Jabón de Avena")).not.toBeInTheDocument();
   });
 
   it("se combina con la sucursal y con la búsqueda", async () => {
@@ -733,8 +729,7 @@ describe("InventarioPage — filtro por tipo de ítem (Prendas / Productos)", ()
       });
     });
 
-    // Tipo + búsqueda: queda solo la prenda que coincide con el término.
-    await elegirTipo("Prendas");
+    // Búsqueda: queda solo la prenda que coincide con el término.
     fireEvent.change(screen.getByLabelText(/buscar producto/i), {
       target: { value: "pantalón" },
     });
@@ -748,25 +743,198 @@ describe("InventarioPage — filtro por tipo de ítem (Prendas / Productos)", ()
       activeOnly: true,
     });
   });
+});
 
-  it("sin prendas en el catálogo no rompe y oculta el selector de categorías", async () => {
+// ---------------------------------------------------------------------------
+// Pase visual 4 contra el kit (`polkalinas-html/sistema/prendas.html`):
+// ☰ a la izquierda de la barra cacao, el resumen adentro de `.mob-head` en el
+// celular y bajo el `h1` de `.main-head` en escritorio, la sucursal y el stock
+// bajo dentro del panel, las dos tarjetas de acción con color y el alta como un
+// solo nodo (píldora flotante en el celular, inline en el encabezado en PC).
+// ---------------------------------------------------------------------------
+const conStock = {
+  ...createdProduct,
+  id: 9,
+  name: "Detergente con stock",
+  code: "DE001",
+  inventory: [
+    {
+      id: 1,
+      branchId: 1,
+      productId: 9,
+      stock: 20,
+      lastUpdated: new Date(),
+      branch: { id: 1, name: "Principal" },
+    },
+  ],
+} as unknown as Product;
+
+describe("InventarioPage — pase visual 4 (barra cacao y fila de filtros)", () => {
+  it("el ☰ va primero en la barra cacao: menú, logo y título", async () => {
+    await renderPage();
+
+    const menu = screen.getByLabelText("Abrir menú");
+    const barra = menu.closest("header");
+    expect(barra).not.toBeNull();
+    // El disparador del menú abre la barra: es el primer hijo del encabezado.
+    expect((barra as HTMLElement).firstElementChild).toBe(menu);
+
+    const titulo = within(barra as HTMLElement).getByRole("heading", {
+      name: "Inventario",
+    });
+    // Y el título sigue después de él, como en `.mob-head`.
+    expect(
+      menu.compareDocumentPosition(titulo) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it("el resumen vive en la barra cacao y también bajo el h1 de escritorio", async () => {
+    await renderPage();
+
+    const resumenes = screen.getAllByText(
+      /\d+ productos · \d+ con stock bajo · \d+ unidades/
+    );
+    // Mismo texto, dos lugares del kit: `.mob-head small` y `.main-head p`.
+    expect(resumenes).toHaveLength(2);
+    expect(resumenes.filter((n) => n.closest("header") !== null)).toHaveLength(1);
+    expect(
+      resumenes.filter((n) => n.closest("[data-inventario-head]") !== null)
+    ).toHaveLength(1);
+    // Recuentos reales del fixture: 1 producto, 0 unidades (sin stock).
+    expect(screen.getAllByText("1 productos · 1 con stock bajo · 0 unidades")).toHaveLength(2);
+  });
+
+  it("la fila de pestañas desapareció: «Todos (N)» ya no existe", async () => {
+    await renderPage();
+
+    expect(screen.queryByRole("button", { name: /^Todos \(/ })).toBeNull();
+    // El stock bajo no se perdió: es un conmutador dentro del panel.
+    const panel = document.querySelector("[data-inventario-panel]");
+    expect(panel).not.toBeNull();
+    const stockBajo = screen.getByRole("button", { name: "Stock bajo (1)" });
+    expect(panel?.contains(stockBajo)).toBe(true);
+    expect(stockBajo).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("la sucursal dejó el encabezado y vive en la fila de filtros del panel", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /todas las sucursales/i })).toBeEnabled();
+    });
+    const sucursal = screen.getByRole("button", { name: /todas las sucursales/i });
+    const panel = document.querySelector("[data-inventario-panel]");
+    expect(panel?.contains(sucursal)).toBe(true);
+    expect(sucursal.closest("[data-inventario-head]")).toBeNull();
+  });
+
+  it("el conmutador «Stock bajo (N)» sigue filtrando la lista", async () => {
     mockGetProductsWithBranchStock.mockResolvedValue({
       success: true,
-      data: [createdProduct],
+      data: [createdProduct, conStock],
     } as never);
-    (getCategoriaPrendaOptions as jest.Mock).mockResolvedValue({
-      success: true,
-      data: [],
-    });
 
     await renderPage();
-    await elegirTipo("Prendas");
+    expect(screen.getByText("Detergente con stock")).toBeInTheDocument();
 
-    expect(screen.queryByText("Jabón de Avena")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Categoría" })).not.toBeInTheDocument();
+    const stockBajo = screen.getByRole("button", { name: "Stock bajo (1)" });
+    fireEvent.click(stockBajo);
 
-    // Y se puede volver a la vista completa sin recargar.
-    await elegirTipo("Todos");
+    await waitFor(() => {
+      expect(screen.queryByText("Detergente con stock")).not.toBeInTheDocument();
+    });
     expect(screen.getByText("Jabón de Avena")).toBeInTheDocument();
+    expect(stockBajo).toHaveAttribute("aria-pressed", "true");
+  });
+
+  // T25: sin banda de acciones el orden de la página es el de R1, y el caso lo
+  // verifica sobre el DOM: encabezado con su buscador, después el panel blanco.
+  it("el orden es encabezado → buscador → panel, sin banda de acciones en el medio", async () => {
+    await renderPage();
+
+    const encabezado = document.querySelector("[data-inventario-head]") as HTMLElement;
+    const panel = document.querySelector("[data-inventario-panel]") as HTMLElement;
+    expect(encabezado).not.toBeNull();
+    expect(panel).not.toBeNull();
+
+    // El buscador vive en el encabezado (no quedó suelto) y el panel viene después.
+    const buscador = screen.getByPlaceholderText("Buscar producto...");
+    expect(encabezado.contains(buscador)).toBe(true);
+    expect(
+      encabezado.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    // El panel sigue abriendo con su fila de filtros y siguiendo con la lista.
+    expect(panel.contains(screen.getByRole("button", { name: "Stock bajo (1)" }))).toBe(true);
+    expect(panel.contains(screen.getByText("Jabón de Avena"))).toBe(true);
+    expect(screen.queryByRole("group", { name: "Acciones de la página" })).toBeNull();
+  });
+
+  it("el alta de producto es un solo nodo: flotante en celular, inline en el encabezado de PC", async () => {
+    await renderPage();
+
+    const alta = screen.getAllByLabelText("Agregar producto");
+    // Un segundo nodo con el mismo `aria-label` rompería el acceso por nombre.
+    expect(alta).toHaveLength(1);
+    expect(alta[0].closest("[data-inventario-head]")).not.toBeNull();
+    expect(alta[0].className).toContain("fixed");
+    expect(alta[0].className).toContain("md:static");
+  });
+});
+
+describe("InventarioPage — la cáscara está en carga (S3)", () => {
+  it("pinta el sidebar con «Inventario» activo mientras el catálogo carga", () => {
+    render(<InventarioPage />);
+
+    expect(screen.getByText("Cargando inventario...")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Inventario" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    // El submenú de la sección también está desde el primer frame: «Inactivos»
+    // es la única acción propia que le queda a Inventario tras T25.
+    expect(
+      within(screen.getByRole("navigation", { name: "Secciones" })).getByRole("link", {
+        name: "Inactivos",
+      })
+    ).toHaveAttribute("href", "/inventario/inactivos");
+  });
+});
+
+describe("InventarioPage — sidebar comprimido a íconos (S19)", () => {
+  it("comprime la barra por debajo de xl y deja el nombre de cada destino accesible", () => {
+    render(<InventarioPage />);
+
+    const activo = screen.getByRole("link", { name: "Inventario" });
+    const sidebar = activo.closest("aside") as HTMLElement;
+    expect(sidebar).not.toBeNull();
+
+    // 76 px de íconos entre md y xl; los 248 px con texto vuelven en xl.
+    const contenedor = sidebar.parentElement as HTMLElement;
+    expect(contenedor.className).toContain("md:grid-cols-[76px_minmax(0,1fr)]");
+    expect(contenedor.className).toContain("xl:grid-cols-[248px_minmax(0,1fr)]");
+
+    // Cada destino conserva su nombre en `aria-label` y `title`: en modo íconos
+    // el texto no se pinta y el acceso no puede quedar mudo.
+    const destinos = within(sidebar).getAllByRole("link");
+    expect(destinos.length).toBeGreaterThan(0);
+    for (const destino of destinos) {
+      const nombre = destino.getAttribute("aria-label");
+      expect(nombre).toBeTruthy();
+      expect(destino).toHaveAttribute("title", nombre as string);
+    }
+
+    // El ítem activo sigue marcado con el fondo rosa, también comprimido.
+    expect(activo.className).toContain("bg-brand-rosa");
+    // Y su texto visible aparece recién en xl, no truncado.
+    expect(activo.querySelector("span")?.className).toContain("xl:inline");
+
+    // Los encabezados de grupo se ocultan en modo comprimido: son cuatro y
+    // ninguno se pinta antes de xl.
+    const grupos = sidebar.querySelectorAll("nav p");
+    expect(grupos).toHaveLength(4);
+    grupos.forEach((grupo) => {
+      expect((grupo as HTMLElement).className).toContain("xl:block");
+    });
   });
 });
