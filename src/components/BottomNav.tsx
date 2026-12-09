@@ -24,7 +24,9 @@ const navItems = [
  *  usando esta barra en escritorio, porque el `☰` del encabezado es
  *  `md:hidden`. */
 const RUTAS_CON_NAV_LATERAL = [
+  "/dashboard",
   "/compras",
+  "/ventas/pedidos",
   "/inventario",
   "/ventas",
   "/reportes",

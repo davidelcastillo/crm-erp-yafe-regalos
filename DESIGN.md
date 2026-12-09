@@ -266,7 +266,7 @@ La franja «piano» —14 teclas blancas y 10 negras en divs, no una imagen— e
 
 ### Navigation
 - **Tienda:** barra superior crema con borde inferior y la franja piano; nav horizontal en escritorio, menú `☰` con bottom-sheet en celular; buscador de píldora y CTA de píldora cacao.
-- **Sistema, barra inferior:** solo celular. Máximo 5 destinos, ítem activo en frutilla semibold, targets de 44 px, `padding-bottom` con `env(safe-area-inset-bottom)`. En las páginas con la cáscara cacao se oculta desde `md`, porque la navegación ya vive en el sidebar; una ruta sin cáscara (`/ventas/pedidos`, `/inventario/inactivos`) la conserva en escritorio. Dos navegaciones simultáneas no se aceptan.
+- **Sistema, barra inferior:** solo celular. Máximo 5 destinos, ítem activo en frutilla semibold, targets de 44 px, `padding-bottom` con `env(safe-area-inset-bottom)`. En las páginas con la cáscara cacao se oculta desde `md`, porque la navegación ya vive en el sidebar; una ruta sin cáscara (`/inventario/inactivos`) la conserva en escritorio. Dos navegaciones simultáneas no se aceptan.
 - **Sistema, cáscara (el kit):** ver abajo. Reemplaza al encabezado con degradé en las páginas que ya migraron.
 - **Íconos de navegación:** un solo juego de trazos por destino (`src/components/ui/navIcons.ts`), caja de 24, trazo 2, sin relleno. Lo comparten el sidebar (20 px), el menú `☰` (18 px) y la barra inferior (22 px): el dibujo de un destino no cambia de forma según el ancho, solo de tamaño.
 - **Header de página:** degradé claro crema → rosa con texto cacao en las páginas sin migrar; crema plano con borde inferior en el mundo tienda.
@@ -311,7 +311,7 @@ La franja «piano» —14 teclas blancas y 10 negras en divs, no una imagen— e
 - **Don't** mezclar vidrio o degradé dentro de una página que ya usa la cáscara cacao: la cáscara y el vidrio son dos expresiones del sistema y no conviven en la misma pantalla.
 
 ### Deuda declarada (el código todavía no coincide)
-- Páginas internas sin migrar a la cáscara cacao (siguen con degradé de marca y vidrio): dashboard, clientes, reportes, productos, inventario/control e inventario/inactivos.
+- Páginas internas sin migrar a la cáscara cacao (siguen con degradé de marca y vidrio): clientes, productos e inventario/inactivos. `/dashboard`, `/ventas/pedidos`, `/ventas/cierres`, `/inventario/control`, `/inventario/movimientos`, `/etiquetas`, `/auditoría`, `/reportes` y `/sucursales` ya usan la cáscara.
 - `public/polkalina-alt.webp` no tiene canal alfa: en la barra cacao se lee como un disco blanco con la frutilla adentro (`rounded-full`). Un recorte con transparencia queda pendiente.
 - Los pares `ok`/`alerta` (`#E3EFE3`, `#FBE7C8`) existen en el kit pero **no** como tokens en `globals.css`: solo `--error-surface` tiene su pastel. Los badges que sí necesitan pastel hoy lo resuelven fuera de la paleta — `src/lib/status-tones.ts` usa `#e0ecff`/`#16408a`, `#ffe4ea`/`#8f0020` y `#f2f2f2`/`#4a4a4a`, que son azules y grises ajenos al mundo de la marca.
 - `.btn-danger` sigue con `#dc2626`/`#b91c1c`, rojos de sistema fuera de la paleta; lo destructivo es frutilla oscura `#A8262F`.
