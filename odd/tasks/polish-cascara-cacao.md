@@ -101,6 +101,14 @@ del sistema)», «Action cards» y «Orden de una página interna»):
   deberian ser algo asi para productos normales ... solo que el numero no deberia ser color rojo sino
   color marron ... mientras que para ropa eran ... las medianas, las grandes son iguales solo que mas
   grandes».
+- **S21** — «polish en compras faltaria agregar las fechas como en ventas, osea que se agrupen x dia».
+- **S22** — «en control de stock sale un boton para volver a inventario pero ya no deberia estar ahi».
+- **S23** — «polish en movimientos de stock, en celualres salen 2 veces el boton de iniciar movimeinto».
+- **S24** — «Sacamoslo y dejemos en el menu hamburgesa, me olvide de mencionarlo, entrada salida lo
+  metamos en la pagina de movimiento de stock, el siguiente paso es que entrada salida sea un
+  movimeinto del tipo entrada o salida y que movimeinto de stock sea un movimeinto del tipo
+  transferencia de un deposito a otro, la lista la metamos en etiquetas», sobre los botones «Stock» e
+  «Imprimir» de `/inventario`.
 
 | ID | Página | S# | Estado |
 | --- | --- | --- | --- |
@@ -114,6 +122,12 @@ del sistema)», «Action cards» y «Orden de una página interna»):
 | T19 | Formato de miles en todos los montos y contadores (`src/lib/format.ts`) | S18 | hecho (L8) |
 | T20 | Tabla de `/inventario` con columnas por ancho y sidebar compacto a íconos entre `md` y `xl` | S19 | hecho (L9) |
 | T21 | `/etiquetas`: selector de sucursal funcional y vista previa con la etiqueta real | S20 | hecho (L10) |
+| T22 | `/compras` agrupada por día con el divisor de ventas | S21 | hecho (L11) |
+| T23 | `/inventario/control`: una sola salida por vista, sin «Volver al inventario» | S22 | hecho (L11) |
+| T24 | Botón de acción duplicado en celular (movimientos y cierres) | S23 | hecho (L11) |
+| T25 | `/inventario` sin las bandas «Stock» e «Imprimir»: la navegación queda en el ☰ | S24 | en curso |
+| T26 | Entrada/salida en `/inventario/movimientos` y lista de precios en `/etiquetas` | S24 | en curso |
+| T27 | Unificar semántica: entrada/salida como tipo de movimiento y «movimientos» como transferencia entre depósitos | S24 | pendiente (próximo paso del dueño) |
 
 Decisiones del dueño (L8): `/auditoria` **unifica lo que ya está registrado** (movimientos de stock,
 movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla ni migración nueva.
@@ -171,6 +185,17 @@ movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla n
   página exista. Las filas conservan 44 px de alto (el v2 dibuja 36). Evidencia: `tsc` 0 · `eslint` 0 ·
   `src/components/BottomNav src/app/compras src/app/ventas src/app/inventario` **24/24 suites, 319
   tests** · build OK.
+- **L11** — Segunda tanda de correcciones del dueño (2026-12-08). **T22**: `/compras` agrupa por día con
+  el mismo divisor de `/ventas` (`h2` serif itálica, recuento y total del día); su lista pasó también
+  a `formatearMonto`. **T23**: se quitó el «Volver al inventario» del listado de control de stock —el
+  sidebar y el ☰ ya llevan a Inventario— y el de la vista de conteo ahora vuelve al listado de
+  controles. **T24**: el botón grande de acción se dibujaba también en celular junto a su `ActionCard`
+  porque sólo tenía `md:w-auto`; pasa a `hidden md:inline-flex` en movimientos y en cierres de caja.
+  **T25/T26**: el dueño pidió sacar las bandas «Stock» e «Imprimir» de `/inventario` y dejar la
+  navegación en el menú ☰, mover **entrada/salida** a `/inventario/movimientos` y la **lista de
+  precios** a `/etiquetas`. Su próximo paso (T27) es de fondo: entrada/salida como un movimiento del
+  tipo entrada o salida, y «movimientos de stock» como transferencia entre depósitos. Evidencia: compras
+  47 tests · control 19 · ventas 89 · movimientos 6; eslint 0 y `npm run build` verde en cada unidad.
 - **L10** — Cierre de la ronda (2026-12-08) en la rama **`feat/impecable-v2`**. **T21**: el selector de
   sucursal ya no acepta «Todas» (la hoja sale de una sucursal concreta), una sucursal sin stock tiene
   su propio mensaje y el paso 3 dibuja la etiqueta real desde `label-layout`, `label-prenda-layout` y
