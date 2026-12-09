@@ -1,3 +1,4 @@
+// src/app/inventario/inactivos/page.tsx
 'use client';
 
 import Link from 'next/link';
@@ -5,15 +6,46 @@ import { useEffect, useState } from 'react';
 import { getInactiveProducts, reactivateProduct } from '@/app/actions/product';
 import type { Product } from '@prisma/client';
 import Swal from 'sweetalert2';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { AppShell } from '@/components/ui/AppShell';
 import { ProductSortToggle } from '@/components/ui/ProductSortToggle';
 import { sortProducts, type ProductSortMode } from '@/lib/product-order';
 import { Spinner } from '@/components/ui/Spinner';
-import { CardSkeleton } from '@/components/ui/Skeleton';
+import { CardSkeleton, Skeleton } from '@/components/ui/Skeleton';
+import { formatearMonto, formatearNumero } from '@/lib/format';
 
 type InactiveProduct = Product & { category: { id: number; name: string } | null };
 
 const DEBOUNCE_MS = 300;
+
+/** Resumen de la cáscara (R6): recuento real de la lista que se está viendo. */
+const resumenDeInactivos = (total: number) =>
+  `${formatearNumero(total)} ${total === 1 ? 'producto inactivo' : 'productos inactivos'}`;
+
+/**
+ * Carga: la forma del encabezado, el buscador con el regreso y la fila de orden
+ * del panel, adentro de la misma cáscara que el estado cargado (R4), así el
+ * sidebar y el header cacao están desde el primer frame.
+ */
+const InactivosLoading = () => (
+  <>
+    <Skeleton className="h-[20px] w-[240px]" />
+    <div className="flex flex-wrap gap-2.5">
+      <Skeleton className="h-[44px] rounded-full md:w-[280px]" />
+      <Skeleton className="h-[44px] w-[180px] rounded-full" />
+    </div>
+    <section className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5">
+      <Spinner label="Cargando inactivos..." />
+      <div className="mt-4">
+        <Skeleton className="h-[52px] w-[260px] rounded-xl" />
+      </div>
+      <div className="mt-6 space-y-4">
+        <CardSkeleton />
+        <CardSkeleton />
+        <CardSkeleton />
+      </div>
+    </section>
+  </>
+);
 
 export default function InactivosPage() {
   const [products, setProducts] = useState<InactiveProduct[]>([]);
@@ -95,126 +127,131 @@ export default function InactivosPage() {
     sortMode
   );
 
+  const resumen = resumenDeInactivos(visibleProducts.length);
+
+  // Mismas props de la cáscara en carga y en cargado: cambia solo el resumen.
+  // La sección activa es Inventario: los inactivos cuelgan de ahí y así el
+  // sidebar no queda sin destino marcado.
+  const shellProps = {
+    title: 'Productos inactivos',
+    summary: loading ? 'Cargando…' : resumen,
+    activeHref: '/inventario',
+  };
+
+  if (loading) {
+    return (
+      <AppShell {...shellProps}>
+        <InactivosLoading />
+      </AppShell>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-surface pb-20">
-      <main>
-        <div className="pb-16 brand-gradient">
-          <PageHeader
-            title="Productos inactivos"
-            menuItems={[
-              // El volver ya no vive solo acá: también está a la vista arriba de la
-              // hoja. La fila queda para el que entra por el menú por costumbre.
-              { label: 'Volver a inventario', href: '/inventario' },
-            ]}
-          />
-
-          {/* Buscador en su propia tarjeta de vidrio, dentro de la banda y
-              separado de la hoja de la lista (S16): mismo estilo que /ventas. */}
-          <div className="mt-4 px-3">
-            <div className="rounded-2xl glass-strong px-4 py-3">
-              <div className="relative w-full">
-                <svg
-                  className="w-5 h-5 text-ink-muted absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"
-                  />
-                </svg>
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  /* 16px de fuente: por debajo de eso iOS hace zoom al enfocar el input. */
-                  className="w-full min-h-[44px] pl-12 pr-4 py-3 bg-surface-soft rounded-xl text-base text-ink placeholder-ink-soft focus:outline-none focus:ring-2 focus:ring-accent/30 touch-manipulation"
-                  placeholder="Buscar por nombre o código..."
-                  aria-label="Buscar producto"
-                  autoComplete="off"
-                />
-              </div>
-            </div>
-          </div>
+    <AppShell {...shellProps}>
+      {/* Encabezado del kit: título y recuento real a la izquierda; buscador y
+          regreso a la derecha. En el celular el título va en la barra cacao. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="hidden min-w-0 md:block">
+          <h1 className="font-display text-[34px] leading-tight text-ink">Productos inactivos</h1>
+          <p className="mt-1 text-sm text-ink-muted">{resumen}</p>
         </div>
-
-        <div className="glass rounded-t-[2.5rem] border-t border-white/80 -mt-12 px-5 pt-6 pb-8 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
-          {/* El regreso estaba sólo en el menú ☰: ahora se ve, con target táctil
-              del mismo alto que el de /inventario/control. */}
+        <div className="flex w-full flex-wrap items-center gap-2.5 md:w-auto">
+          {/* Píldora de búsqueda del kit: la lupa va adentro. */}
+          <div className="flex min-h-[44px] w-full items-center gap-2 rounded-full border-[1.5px] border-hairline bg-surface px-3.5 focus-within:ring-2 focus-within:ring-accent/30 md:w-[280px]">
+            <svg
+              className="h-[18px] w-[18px] shrink-0 text-ink-muted"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+            </svg>
+            <input
+              type="search"
+              placeholder="Buscar por nombre o código..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="min-h-[44px] w-full min-w-0 bg-transparent text-base text-ink placeholder-ink-soft outline-none"
+              aria-label="Buscar producto"
+              autoComplete="off"
+            />
+          </div>
+          {/* El regreso sigue a la vista —el dueño lo pidió fuera del ☰— pero
+              ahora es el botón secundario del kit: borde de cacao, sin relleno. */}
           <Link
             href="/inventario"
-            className="mb-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-strong touch-manipulation"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border-2 border-ink px-5 text-sm font-semibold text-ink transition-colors hover:bg-surface-soft touch-manipulation"
           >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <svg className="h-[18px] w-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
             Volver a inventario
           </Link>
-
-          {/* El orden se queda en la hoja: es un filtro de la lista, no la búsqueda. */}
-          <div className="flex justify-center">
-            <ProductSortToggle value={sortMode} onChange={setSortMode} />
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="mt-4 rounded-xl border border-hairline-soft bg-error-surface px-4 py-3 text-sm text-error-ink"
-            >
-              {error}
-            </div>
-          )}
-
-          {loading ? (
-            <div className="pt-6">
-              <Spinner label="Cargando inactivos..." />
-              <div className="mt-6 space-y-4">
-                <CardSkeleton />
-                <CardSkeleton />
-                <CardSkeleton />
-              </div>
-            </div>
-          ) : visibleProducts.length === 0 ? (
-            /* Mismo tono de vacío que el resto de las listas. */
-            <p className="py-12 text-center text-ink-muted">No hay productos inactivos</p>
-          ) : (
-            <ul className="mt-4 space-y-4">
-              {visibleProducts.map((product) => (
-                <li key={product.id} className="glass rounded-2xl border border-hairline-soft p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <h2 className="text-base font-semibold text-ink break-words">
-                        {product.name}
-                      </h2>
-                      <p className="mt-0.5 text-sm text-ink-muted break-words">
-                        Código: {product.code ?? '-'}
-                      </p>
-                      <p className="mt-1 text-base font-semibold text-ink">
-                        ${Number(product.price ?? 0).toFixed(2)}
-                      </p>
-                    </div>
-
-                    {/* La columna de acción no se encoge: el nombre es el que envuelve. */}
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleReactivate(product.id)}
-                        className="btn btn-primary whitespace-nowrap"
-                      >
-                        Activar
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
-      </main>
-    </div>
+      </div>
+
+      {/* Panel del kit: abre con su fila de filtros —acá el orden— y sigue con
+          la lista. Los filtros no quedan sueltos fuera del panel (R1). */}
+      <section
+        data-inactivos-panel
+        className="rounded-[18px] border border-hairline bg-surface p-4 md:p-5"
+      >
+        <div className="mb-3.5">
+          <span className="field-label">Ordenar por</span>
+          <ProductSortToggle value={sortMode} onChange={setSortMode} />
+        </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl border border-hairline bg-error-surface px-4 py-3 text-sm text-error-ink"
+          >
+            {error}
+          </p>
+        )}
+
+        {visibleProducts.length === 0 ? (
+          <div className="py-12 text-center">
+            <p className="text-ink-muted">
+              {search.trim()
+                ? 'Ningún producto coincide con la búsqueda'
+                : 'No hay productos inactivos'}
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-4">
+            {visibleProducts.map((product) => (
+              <li key={product.id} className="rounded-2xl border border-hairline bg-surface p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-base font-semibold text-ink break-words">
+                      {product.name}
+                    </h2>
+                    <p className="mt-0.5 text-sm text-ink-muted break-words">
+                      Código: {product.code ?? '-'}
+                    </p>
+                    <p className="mt-1 text-base font-semibold text-ink">
+                      {formatearMonto(Number(product.price ?? 0))}
+                    </p>
+                  </div>
+
+                  {/* La columna de acción no se encoge: el nombre es el que envuelve. */}
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleReactivate(product.id)}
+                      className="btn btn-primary whitespace-nowrap"
+                    >
+                      Activar
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </AppShell>
   );
 }

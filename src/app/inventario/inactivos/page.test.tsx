@@ -3,6 +3,10 @@
  *
  * El buscador no debe volver a pedir la lista al servidor en cada tecla: la lista
  * se carga una sola vez y el filtro se aplica localmente mientras el usuario escribe.
+ *
+ * T7 de `odd/tasks/polish-cascara-cacao.md`: la página monta la cáscara cacao
+ * (`AppShell`) con la disposición del kit v2, así que la navegación ya no se
+ * duplica adentro de la hoja de vidrio.
  */
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import InactivosPage from './page';
@@ -17,6 +21,9 @@ jest.mock('@/app/actions/product', () => ({
 
 jest.mock('sweetalert2', () => ({ fire: jest.fn() }));
 
+// La cáscara importa el cierre de sesión real, que toca Prisma: no se ejecuta acá.
+jest.mock('@/actions/auth', () => ({ logout: jest.fn() }));
+
 const productos = [
   { id: 1, name: 'Producto Alfa', code: 'P-1', price: 100, category: null },
   { id: 2, name: 'Producto Beta', code: 'P-2', price: 200, category: null },
@@ -26,6 +33,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetInactiveProducts.mockResolvedValue({ success: true, data: productos });
 });
+
+/** El panel blanco del kit: abre con la fila de filtros y sigue con la lista. */
+const panel = () => document.querySelector('[data-inactivos-panel]') as HTMLElement;
 
 describe('InactivosPage', () => {
   it('carga la lista una sola vez y filtra localmente al escribir', async () => {
@@ -54,35 +64,37 @@ describe('InactivosPage', () => {
     expect(screen.queryByText('Producto Alfa')).not.toBeInTheDocument();
   });
 
-  it('deja «Volver a inventario» también en el menú ☰ del celular', async () => {
+  // T7: la ruta dejó de estar fuera de la cáscara, así que el regreso a
+  // Inventario ya lo da el sidebar (y el ☰ en el celular). No se duplica debajo.
+  it('el menú ☰ del celular lleva a Inventario sin repetir un «Volver»', async () => {
     render(<InactivosPage />);
     await screen.findByText('Producto Alfa');
 
     fireEvent.click(screen.getByRole('button', { name: /abrir menú/i }));
 
     const menu = screen.getByRole('dialog', { name: /menú de productos inactivos/i });
-    expect(within(menu).getByRole('link', { name: 'Volver a inventario' })).toHaveAttribute(
+    expect(within(menu).getByRole('link', { name: 'Inventario' })).toHaveAttribute(
       'href',
       '/inventario'
     );
+    expect(within(menu).queryByRole('link', { name: /volver/i })).not.toBeInTheDocument();
   });
 
   // Prueba visual del usuario (S18, U3): «pongamos un boton de volver a inventario
   // en /inactivos y que no este oculto en la hamburgesa ese boton par voler».
-  it('ofrece el regreso a la vista arriba de la hoja, sin abrir el menú ☰', async () => {
+  // El botón sigue a la vista; cambia su ropa: píldora secundaria del kit
+  // (DESIGN «Button»: volver es secundario) en vez de la hoja de vidrio.
+  it('ofrece el regreso a la vista arriba del panel, sin abrir el menú ☰', async () => {
     render(<InactivosPage />);
     await screen.findByText('Producto Alfa');
 
     const volver = screen.getByRole('link', { name: 'Volver a inventario' });
 
     expect(volver).toHaveAttribute('href', '/inventario');
-    // Mismo patrón que /inventario/control: target táctil de 44 px y sin target.
-    expect(volver).toHaveClass('min-h-[44px]', 'inline-flex', 'items-center');
-    // Vive arriba de la hoja de vidrio de la lista, no dentro de un overlay.
-    expect(volver.closest('.glass')).not.toBeNull();
-    expect(within(volver.closest('.glass') as HTMLElement).queryByRole('dialog')).toBeNull();
-
-    // Y no depende de abrir el menú: ya está en el documento antes de tocarlo.
+    // Mismo piso táctil de 44 px y el borde de cacao del botón secundario.
+    expect(volver).toHaveClass('min-h-[44px]', 'inline-flex', 'items-center', 'border-2');
+    // Vive en el encabezado, fuera del panel de la lista y de cualquier overlay.
+    expect(volver.closest('[data-inactivos-panel]')).toBeNull();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -121,13 +133,61 @@ describe('InactivosPage', () => {
   });
 });
 
-describe('InactivosPage — buscador en su propia tarjeta (S16)', () => {
-  it('el buscador vive en una tarjeta de vidrio propia, fuera de la hoja de la lista', async () => {
+describe('InactivosPage — cáscara del kit (T7)', () => {
+  it('la carga ya dibuja la cáscara real, con Inventario como sección activa', () => {
+    // Promesa que nunca resuelve: el estado de carga es el que se mira.
+    mockGetInactiveProducts.mockReturnValue(new Promise(() => {}));
+
+    render(<InactivosPage />);
+
+    // El sidebar y el header cacao están desde el primer frame (R4).
+    const sidebar = screen.getByRole('navigation', { name: 'Secciones' });
+    expect(within(sidebar).getByRole('link', { name: 'Inventario' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    // El resumen de la cáscara no inventa recuentos mientras se pide (R6).
+    expect(screen.getByText('Cargando…')).toBeInTheDocument();
+    // Y nada de vidrio ni degradé dentro de una página con la cáscara (R2).
+    expect(document.querySelector('.glass, .glass-strong, .brand-gradient')).toBeNull();
+  });
+
+  it('el panel abre con la fila de orden y sigue con las tarjetas de borde', async () => {
+    render(<InactivosPage />);
+    await screen.findByText('Producto Alfa');
+
+    const hoja = panel();
+    expect(hoja).not.toBeNull();
+    expect(hoja.querySelector('[role="group"][aria-label="Ordenar por"]')).not.toBeNull();
+
+    // Borde de 1 px y ningún sombreado: borde o sombra, nunca las dos (R3).
+    const tarjeta = screen.getByText('Producto Alfa').closest('li') as HTMLElement;
+    expect(tarjeta).toHaveClass('border', 'border-hairline');
+    expect(tarjeta.className).not.toMatch(/shadow|glass/);
+  });
+
+  it('muestra el precio con el formato de miles del sistema (S18)', async () => {
+    mockGetInactiveProducts.mockResolvedValue({
+      success: true,
+      data: [{ id: 9, name: 'Producto Caro', code: 'P-9', price: 17500, category: null }],
+    });
+
+    render(<InactivosPage />);
+
+    expect(await screen.findByText('$ 17.500')).toBeInTheDocument();
+  });
+});
+
+describe('InactivosPage — buscador del kit (R1)', () => {
+  it('el buscador es la píldora del encabezado, fuera del panel de la lista', async () => {
     render(<InactivosPage />);
 
     const buscador = await screen.findByLabelText(/buscar producto/i);
-    // Su bloque es el de vidrio reforzado, separado del que contiene las cards.
-    expect(buscador.closest('.glass-strong')).not.toBeNull();
-    expect(buscador.closest('[class*="rounded-t-"]')).toBeNull();
+    // Píldora del kit: el redondeo completo y el borde de control la identifican.
+    const pildora = buscador.closest('div') as HTMLElement;
+    expect(pildora).toHaveClass('rounded-full');
+    // Y no vive adentro del panel blanco, junto a la lista.
+    expect(buscador.closest('[data-inactivos-panel]')).toBeNull();
+    expect(buscador.closest('.glass-strong')).toBeNull();
   });
 });
