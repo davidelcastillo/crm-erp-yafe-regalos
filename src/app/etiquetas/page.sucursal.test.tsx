@@ -64,7 +64,7 @@ const montar = () =>
 
 /** Abre el desplegable real del selector de sucursal. */
 const abrirSucursales = async () => {
-  fireEvent.click(screen.getByRole("button", { name: /Sucursal|Todas las sucursales/ }));
+  fireEvent.click(screen.getByRole("button", { name: /elegí una sucursal/i }));
   return screen.findByRole("listbox");
 };
 
@@ -75,7 +75,7 @@ beforeEach(() => {
 });
 
 describe("Etiquetas: la sucursal se elige con el selector real (S11)", () => {
-  it("no ofrece «Todas las sucursales»: la hoja sale de una sucursal concreta", async () => {
+  it("el botón pide elegir una sucursal: la hoja sale de una sucursal concreta", async () => {
     montar();
 
     const lista = await abrirSucursales();
@@ -100,5 +100,43 @@ describe("Etiquetas: la sucursal se elige con el selector real (S11)", () => {
     // Las cantidades que propone la página son el stock de esa sucursal.
     fireEvent.click(screen.getByLabelText("Seleccionar Llavero frutilla"));
     expect(screen.getByLabelText("Cantidad Llavero frutilla")).toHaveValue(24);
+  });
+});
+
+/**
+ * S24, T26: la lista de precios deja el botón «Imprimir» de `/inventario` y pasa
+ * a vivir acá. Es una acción de la página (R1: banda de ActionCards en el
+ * celular, acción del encabezado en escritorio) y no un cuarto paso: la lista no
+ * comparte ni el tipo ni el tamaño de la etiqueta, y abrirla no puede exigir
+ * elegir una prenda. La generación del PDF es la misma que ya existía.
+ */
+describe("Etiquetas: la lista de precios vive acá (S24, R1)", () => {
+  it("la acción abre el exportador de precios sin duplicarse entre celular y escritorio", async () => {
+    montar();
+
+    // Celular: ActionCard en la banda. Escritorio: acción del encabezado. Son
+    // la misma acción, y cada una se esconde en el ancho de la otra (T24).
+    const acciones = screen.getAllByRole("button", { name: /Lista de precios/ });
+    expect(acciones).toHaveLength(2);
+    expect(acciones.filter((boton) => boton.className.includes("md:inline-flex"))).toHaveLength(
+      1
+    );
+    expect(
+      screen.getByRole("group", { name: "Acciones de la página" }).className
+    ).toContain("md:hidden");
+
+    // La banda es una grilla de una columna: con una sola acción la tarjeta
+    // ocupa el ancho de la banda y no queda pegada a un costado (DESIGN).
+    const banda = screen.getByRole("group", { name: "Acciones de la página" });
+    expect(banda.firstElementChild?.className).toContain("grid-cols-1");
+
+    fireEvent.click(acciones[0]);
+
+    // El modal es el exportador que ya existía: el mismo paso de sucursal, la
+    // misma consulta y el mismo PDF, sin un segundo camino.
+    expect(
+      await screen.findByRole("dialog", { name: "Exportar productos" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Sucursal a exportar" })).toBeInTheDocument();
   });
 });

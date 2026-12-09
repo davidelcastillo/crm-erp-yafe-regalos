@@ -6,8 +6,11 @@ import { getBranchProductsForExport, type ExportProductRow } from "@/app/actions
 import { getPrenda } from "@/app/actions/prenda";
 import { detectPrendaProducts, generateProductLabels } from "@/actions/label-print";
 import { AppShell } from "@/components/ui/AppShell";
+import { ActionCard } from "@/components/ui/ActionCard";
 import { BranchSelector } from "@/components/ui/BranchSelector";
 import { Spinner } from "@/components/ui/Spinner";
+import { ExportWizard } from "@/app/inventario/components/ExportWizard";
+import { useBranch } from "@/lib/context/BranchContext";
 import { VistaPreviaEtiqueta, type PrendaEnVista } from "./VistaPreviaEtiqueta";
 import {
   LABELS_PER_SHEET,
@@ -33,6 +36,14 @@ import {
  * impresión no se reimplementa: la resuelve `generateProductLabels`, que ya sabe
  * separar prendas, peluches y productos normales, y el paso 3 muestra esas
  * mismas medidas con `VistaPreviaEtiqueta`.
+ *
+ * La **lista de precios** (S24, T26) también vive acá, desde que el «Imprimir»
+ * de `/inventario` dejó de existir. Es una acción secundaria de la página y no
+ * un cuarto paso: los pasos 1-3 son un solo artefacto —la etiqueta— y su tipo y
+ * tamaño no tienen nada que ver con la hoja de precios, que además no podría
+ * exigir una prenda elegida. Según el orden de una página interna (R1), la
+ * acción va como ActionCard en el celular y como acción del encabezado en
+ * escritorio; el PDF y la consulta son los del exportador que ya existía.
  */
 
 /** Las tres etiquetas que el sistema sabe imprimir. */
@@ -154,6 +165,8 @@ export default function EtiquetasPage() {
   const [seleccion, setSeleccion] = useState<Record<number, number>>({});
   const [generando, setGenerando] = useState(false);
   const [generarError, setGenerarError] = useState<string | null>(null);
+  /** La lista de precios se abre como acción aparte, sin tocar los 3 pasos. */
+  const [listaAbierta, setListaAbierta] = useState(false);
   const [carga, setCarga] = useState<CargaSucursal | null>(null);
   /** Talle y variante de la prenda elegida: los imprime la etiqueta de ropa. */
   const [prendaInfoCargada, setPrendaInfoCargada] = useState<PrendaEnVista | null>(null);
@@ -367,10 +380,43 @@ export default function EtiquetasPage() {
   return (
     <AppShell title="Etiquetas" summary={resumen} activeHref="/etiquetas">
       {/* Encabezado del kit: en el celular el título lo lleva la barra cacao y
-          el resumen es el de la cáscara, que son datos reales de la página (R6). */}
-      <div className="hidden md:block">
-        <h1 className="font-display text-[34px] leading-tight text-ink">Etiquetas</h1>
-        <p className="mt-1 text-sm text-ink-muted">{resumen}</p>
+          el resumen es el de la cáscara, que son datos reales de la página (R6).
+          La acción de escritorio se esconde en el celular porque ahí la lleva su
+          ActionCard: una sola acción, no dos. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="hidden min-w-0 md:block">
+          <h1 className="font-display text-[34px] leading-tight text-ink">Etiquetas</h1>
+          <p className="mt-1 text-sm text-ink-muted">{resumen}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setListaAbierta(true)}
+          className="hidden min-h-[44px] items-center justify-center gap-2 rounded-full border-2 border-ink bg-surface px-5 text-sm font-semibold text-ink transition-colors touch-manipulation hover:bg-surface-soft md:inline-flex"
+        >
+          <svg className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M3 5.5A2.5 2.5 0 015.5 3h4.379a2 2 0 011.414.586l8.621 8.621a2 2 0 010 2.828l-4.879 4.879a2 2 0 01-2.828 0L3.586 11.293A2 2 0 013 9.879V5.5z" />
+          </svg>
+          Lista de precios
+        </button>
+      </div>
+
+      {/* La misma acción en celular: la banda de ActionCards de R1. Con una
+          sola acción ocupa el ancho completo (DESIGN, «Action cards»): la
+          tarjeta no queda pegada a un costado con un hueco al lado. */}
+      <div className="md:hidden" role="group" aria-label="Acciones de la página">
+        <div className="grid grid-cols-1 gap-3">
+          <ActionCard
+            label="Lista de precios"
+            hint="Los precios de una sucursal"
+            tone="cacao"
+            onClick={() => setListaAbierta(true)}
+            icon={
+              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M3 5.5A2.5 2.5 0 015.5 3h4.379a2 2 0 011.414.586l8.621 8.621a2 2 0 010 2.828l-4.879 4.879a2 2 0 01-2.828 0L3.586 11.293A2 2 0 013 9.879V5.5z" />
+              </svg>
+            }
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-[minmax(0,1fr)_360px] md:items-start md:gap-6">
@@ -628,6 +674,21 @@ export default function EtiquetasPage() {
           </button>
         </aside>
       </div>
+
+      {/* La lista de precios: el exportador que ya existía, montado solo al
+          abrir. No comparte estado con los pasos de la etiqueta. */}
+      {listaAbierta && <ListaDePrecios onClose={() => setListaAbierta(false)} />}
     </AppShell>
   );
+}
+
+/**
+ * La lista de precios es el `ExportWizard` que abría el «Imprimir» de
+ * `/inventario`: se reusa tal cual, con su paso de sucursal, su consulta y su
+ * PDF, sin un segundo camino que se pueda desincronizar. Las sucursales son las
+ * del contexto de la cáscara, y se leen recién cuando la acción se abre.
+ */
+function ListaDePrecios({ onClose }: { onClose: () => void }) {
+  const { branches } = useBranch();
+  return <ExportWizard open onClose={onClose} branches={branches} />;
 }

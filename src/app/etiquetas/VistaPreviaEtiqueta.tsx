@@ -85,6 +85,33 @@ import type { ReactNode } from "react";
 
 /** 96 píxeles por pulgada: píxeles de pantalla por milímetro real. */
 const PX_POR_MM = 96 / 25.4;
+
+/**
+ * Avance de los glifos del importe, en em: los dígitos de la fuente del sistema
+ * son tabulares (todos del mismo ancho) y los separadores de miles y la coma
+ * son más angostos. Con esto alcanza para achicar el importe hasta que entre,
+ * porque el ancho del texto es proporcional al cuerpo.
+ */
+const AVANCE_DIGITO_EM = 0.556;
+const AVANCE_SEPARADOR_EM = 0.278;
+
+/** Ancho del texto en em, con la métrica de arriba. */
+export const anchoDelTextoEm = (texto: string) =>
+  [...texto].reduce(
+    (total, caracter) =>
+      total + (/[0-9]/.test(caracter) ? AVANCE_DIGITO_EM : AVANCE_SEPARADOR_EM),
+    0
+  );
+
+/**
+ * Cuerpo (pt) con el que `texto` entra en `anchoUtilMm` sin pasar de
+ * `cuerpoMaxPt`. Es el mismo criterio de `fitFontSize` en el PDF: el cuerpo que
+ * entra es el ancho útil dividido el ancho del texto a 1 em. Se achica antes
+ * que recortar o partir el importe en dos líneas.
+ */
+export const cuerpoQueEntraPt = (texto: string, anchoUtilMm: number, cuerpoMaxPt: number) =>
+  Math.min(cuerpoMaxPt, (anchoUtilMm / Math.max(anchoDelTextoEm(texto), 1e-6)) * (72 / 25.4));
+
 /** Ancho de la vista previa para la etiqueta más ancha (la prenda grande). */
 const ANCHO_VISTA_PX = 180;
 /**
@@ -175,6 +202,7 @@ export function VistaPreviaEtiqueta({
   };
 
   if (tipo === "normal") {
+    const importe = formatPrice(producto?.price ?? 0);
     return (
       <div
         data-etiqueta="precio"
@@ -217,19 +245,31 @@ export function VistaPreviaEtiqueta({
               <span style={{ fontSize: pt(DOLLAR_FONT_SIZE_PT), color: TEXT_COLOR }}>
                 {CURRENCY_SYMBOL}
               </span>
-              {/* shortcut: el PDF achica el importe y lo parte en dos líneas si
-                  no entra; acá se recorta. Medirlo si aparece un importe de seis
-                  cifras en la vista previa. */}
+              {/* El importe entra en su caja: se achica el cuerpo hasta que el
+                  texto entra en el ancho útil, igual que el PDF, en vez de
+                  recortarlo. El ancho útil es el que calcula el PDF: la caja
+                  menos las dos sangrías, el `$` (que comparte el avance de un
+                  dígito) y la separación. */}
               <span
+                data-precio="importe"
                 className="font-bold tabular-nums"
                 style={{
-                  fontSize: pt(PRICE_FONT_SIZE_PT),
+                  fontSize: pt(
+                    cuerpoQueEntraPt(
+                      importe,
+                      BOX_WIDTH_MM -
+                        DOLLAR_INSET_MM * 2 -
+                        PRICE_GAP_MM -
+                        ((DOLLAR_FONT_SIZE_PT / 72) * 25.4 * AVANCE_DIGITO_EM),
+                      PRICE_FONT_SIZE_PT
+                    )
+                  ),
                   color: PRICE_TEXT_COLOR,
                   marginLeft: px(PRICE_GAP_MM),
                   whiteSpace: "nowrap",
                 }}
               >
-                {formatPrice(producto.price)}
+                {importe}
               </span>
             </Capsula>
 
@@ -314,7 +354,13 @@ export function VistaPreviaEtiqueta({
               y={px(CHICA_PRICE_TOP_MM)}
               ancho={anchoLineas}
               izquierda={margenLineas}
-              tamano={pt(CHICA_PRICE_FONT_SIZE_PT)}
+              tamano={pt(
+                cuerpoQueEntraPt(
+                  `${CURRENCY_SYMBOL} ${formatPrice(producto.price)}`,
+                  CHICA_PRICE_MAX_WIDTH_MM,
+                  CHICA_PRICE_FONT_SIZE_PT
+                )
+              )}
               color={CHICA_PRICE_TEXT_COLOR}
               clase="font-bold tabular-nums"
             >
@@ -413,7 +459,13 @@ export function VistaPreviaEtiqueta({
             y={px(tops.price)}
             ancho={anchoLineas}
             izquierda={px(prendaLayout.contentPaddingMm)}
-            tamano={pt(prendaLayout.priceFontSizePt)}
+            tamano={pt(
+              cuerpoQueEntraPt(
+                `${CURRENCY_SYMBOL} ${formatPrice(producto.price)}`,
+                prendaLayout.widthMm - 2 * prendaLayout.contentPaddingMm,
+                prendaLayout.priceFontSizePt
+              )
+            )}
             color={PRENDA_TEXT_COLOR}
             clase="font-bold tabular-nums"
           >
