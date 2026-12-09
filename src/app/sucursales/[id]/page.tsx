@@ -1,17 +1,22 @@
 // src/app/sucursales/[id]/page.tsx
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { getBranches } from "@/app/actions/branch";
-import { BranchManager } from "@/components/ui/BranchManager";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { BrandBand } from "@/components/ui/BrandBand";
+import { AppShell, CLASE_MENU } from "@/components/ui/AppShell";
 import type { Branch } from "@prisma/client";
+import { resumenDeSucursales } from "../components/resumen";
+import { SucursalesVista } from "../components/SucursalesVista";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Detail/edit page for a single branch. Rather than duplicating the
- * management UI, we forward to the unified BranchManager on /sucursales
- * which already supports inline editing for any branch.
+ * Detalle de una sucursal. No duplica la UI de gestión: la vista del kit que ya
+ * usa `/sucursales` (encabezado con `h1` y recuento real, acción primaria y el
+ * panel con `BranchManager`) sirve igual acá, porque la edición es en línea y
+ * para cualquier sucursal.
+ *
+ * El `id` se valida como siempre; no filtra la lista ni inventa un detalle que
+ * los datos actuales no sostengan.
  */
 export default async function BranchDetailPage({
   params,
@@ -19,7 +24,7 @@ export default async function BranchDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  // Validate id is numeric; the BranchManager renders the full list
+  // Un id que no es número vuelve a la lista, como antes de la migración.
   if (Number.isNaN(Number.parseInt(id, 10))) {
     redirect("/sucursales");
   }
@@ -27,15 +32,23 @@ export default async function BranchDetailPage({
   const result = await getBranches();
   const branches: Branch[] = result.success && result.data ? result.data : [];
 
-  // If no branches exist, just show the manager (empty state)
-  return (
-    <div className="min-h-screen bg-surface pb-20">
-      {/* Server Component: la banda de movimiento (S10/S11) vive en `BrandBand`. */}
-      <BrandBand header={<PageHeader title="Sucursales" />} />
+  // Resumen de la cáscara (R6): lo que devolvió la consulta, nunca un número fijo.
+  const resumen = resumenDeSucursales(branches);
 
-      <div className="glass rounded-t-[2.5rem] border-t border-white/80 -mt-12 px-5 pt-6 pb-8 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
-        <BranchManager branches={branches} />
-      </div>
-    </div>
+  return (
+    <AppShell
+      title="Sucursales"
+      summary={resumen}
+      activeHref="/sucursales"
+      // `/clientes` no está en la barra inferior: en el celular se entra por el
+      // menú ☰, igual que desde `/sucursales`.
+      menuItems={
+        <Link href="/clientes" className={CLASE_MENU}>
+          Clientes
+        </Link>
+      }
+    >
+      <SucursalesVista branches={branches} resumen={resumen} />
+    </AppShell>
   );
 }

@@ -185,6 +185,20 @@ movimientos de caja, ventas y compras) en una vista de solo lectura, sin tabla n
   página exista. Las filas conservan 44 px de alto (el v2 dibuja 36). Evidencia: `tsc` 0 · `eslint` 0 ·
   `src/components/BottomNav src/app/compras src/app/ventas src/app/inventario` **24/24 suites, 319
   tests** · build OK.
+- **L12** — Tercera tanda (2026-12-08). **T11 cerrada**: `/dashboard` y `/ventas/pedidos` montan la cáscara
+  cacao con la disposición del kit. El dashboard conserva sus métricas y sus gráficos (Recharts intacto) y
+  pasa período y sucursal a la fila de filtros del panel; pedidos conserva creación, transiciones, cobro,
+  señas y reservas, con el tablero dentro del panel blanco. Ambas rutas se suman a `RUTAS_CON_NAV_LATERAL`
+  y `DESIGN.md` deja de listarlas como páginas sin migrar. **`/sucursales/[id]`** saldó la deuda de L10:
+  monta `AppShell` y reusa `SucursalesVista`, sin `BrandBand`, degradé ni vidrio; su `loading.tsx`
+  reexporta el esqueleto de la ruta madre para no tener dos copias. **La unificación semántica de
+  movimientos (T27) no hizo falta**: `StockAdjustmentModal` ya escribe `ENTRY`/`EXIT`, la transferencia
+  escribe `TRANSFER_IN`/`TRANSFER_OUT` y `ADJUSTMENT` quedó para la asignación inicial y los faltantes del
+  control de stock; el enum ya tenía los cinco tipos y no hubo migración. Evidencia: dashboard 21 tests,
+  pedidos 24, sucursales 13; eslint 0 y `npm run build` verde en cada unidad. Deuda que queda:
+  `DashboardCards.tsx` sin consumidores (con `.glass`, no se borra sin autorización), el test directo de
+  `getCashCloses`, los modales de caja y stock con el estilo del v2 (T10) y `/sucursales/[id]` sigue
+  mostrando el gestor completo en vez de una ficha por sucursal, porque `BranchManager` no acepta una sola.
 - **L11** — Segunda tanda de correcciones del dueño (2026-12-08). **T22**: `/compras` agrupa por día con
   el mismo divisor de `/ventas` (`h2` serif itálica, recuento y total del día); su lista pasó también
   a `formatearMonto`. **T23**: se quitó el «Volver al inventario» del listado de control de stock —el
