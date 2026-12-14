@@ -21,6 +21,7 @@ S4. Ninguna validación queda más laxa: combinación inexistente o insuficiente
 | T3 | S2 | UI: entrada/salida, traslado y venta piden cantidad por combinación | hecho (StockAdjustmentModal, MoveStockModal, AddSaleButton) |
 | T4 | S3, S4 | Verificación contra Postgres real de descuentos por combinación | hecho (27/27 integración, 92/92 unitarias, tsc 0) |
 | T5 | S4 | Venta de ~30 ítems con prendas con talles falla: `registerSale` sin timeout y con viajes por producto/combinación | hecho |
+| T6 | S4 | Cierre de control de stock (`stockControl.ts:328`): bucle por ítem sin presupuesto de transacción | en curso |
 
 ## Log
 
@@ -41,3 +42,5 @@ L7: causa sospechada de la venta: `sale.ts:124` abre la transacción sin timeout
 L8: causa CONFIRMADA con los logs de producción de Vercel (3 reintentos de `POST /ventas`): `prisma.branchInventory.updateMany(): Transaction API error: Transaction not found` = la transacción interactiva venció a los 5 s. Arreglo: presupuesto de 20 s en venta, pedido y compra, y descuento de `BranchInventory` y `PrendaTalle` en una sentencia por lote con guarda. Viajes con 30 ítems: 78 → 40 (quedan 30 locks por producto por R1). RED/GREEN contra Postgres real (sale.movements, 4/4) y 6 suites de integración 32/32.
 
 L9: pendiente con el mismo defecto: `stockControl.ts:328` (cierre de control de stock, bucle por ítem sin presupuesto) y `purchase.ts:50` (un upsert por ítem).
+
+L10 (dueño, textual): «Anda subiendo eso a produccion y mientras arreglemeos el cierre de control de stock». Venta de 30 ítems subida (`5cbefec`).
