@@ -7,7 +7,7 @@ import { parseArray, parseObject } from "@/lib/parse-prisma";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { PaymentMethod, computePayment } from "@/lib/utils/payment";
-import { registrarVentaTx } from "@/lib/sale-registration";
+import { STOCK_TRANSACTION_TIMEOUT_MS, registrarVentaTx } from "@/lib/sale-registration";
 import { moverCombinaciones, verificarDisponible } from "@/lib/reserva";
 
 // Schema para un item de venta
@@ -146,7 +146,9 @@ export async function registerSale(data: unknown) {
         customerId: customerId || null,
         performedBy,
       });
-    });
+    },
+    // Presupuesto explícito: con ~30 ítems el default de 5 s venció (P2028).
+    { timeout: STOCK_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 });
 
     // Revalidate cache for ventas, inventario, and clientes pages
     revalidatePath("/ventas");

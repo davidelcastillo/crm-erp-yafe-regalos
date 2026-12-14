@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prefixLockKey } from "@/lib/utils/product-code";
-import { registrarVentaTx } from "@/lib/sale-registration";
+import { STOCK_TRANSACTION_TIMEOUT_MS, registrarVentaTx } from "@/lib/sale-registration";
 import { bloquearStockInventario, reservadoPorProducto } from "@/lib/reserva";
 import { PaymentMethod } from "@/lib/utils/payment";
 import {
@@ -222,7 +222,7 @@ export async function createPedido(data: unknown) {
         },
         select: { id: true, numero: true, total: true },
       });
-    });
+    }, { timeout: STOCK_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 });
 
     revalidatePath("/ventas");
     revalidatePath("/ventas/pedidos");
@@ -455,7 +455,7 @@ export async function cobrarPedido(data: unknown) {
         total: plata.total,
         saldo: plata.saldo,
       };
-    });
+    }, { timeout: STOCK_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 });
 
     revalidatePath("/ventas");
     revalidatePath("/ventas/pedidos");
@@ -531,7 +531,7 @@ export async function entregarPedido(data: unknown) {
         total: plata.total,
         saldo: plata.saldo,
       };
-    });
+    }, { timeout: STOCK_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 });
 
     revalidatePath("/ventas");
     revalidatePath("/ventas/pedidos");

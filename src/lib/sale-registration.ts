@@ -12,7 +12,6 @@
  */
 import { Prisma } from "@prisma/client";
 
-import { prisma } from "@/lib/prisma";
 import type { PaymentMethod } from "@/lib/utils/payment";
 
 export type ItemVentaTx = {
@@ -40,32 +39,57 @@ export type VentaTxInput = {
   reference?: string;
 };
 
+/**
+ * Presupuesto de las transacciones que descuentan stock (venta, cobro de pedido,
+ * ajuste y traslado por lote). El default de Prisma son 5 s: con ~30 ítems el
+ * cobro venció (P2028, «Transaction not found») antes del commit. Se usa con
+ * `{ timeout: STOCK_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 }`.
+ */
+export const STOCK_TRANSACTION_TIMEOUT_MS = 20_000;
+
+/** Cantidad total por producto: dos combinaciones del mismo producto suman. */
+const totalesPorProducto = (items: Array<{ productId: number; quantity: number }>) => {
+  const totales = new Map<number, number>();
+  for (const item of items) {
+    totales.set(item.productId, (totales.get(item.productId) ?? 0) + item.quantity);
+  }
+  return [...totales].map(([productId, quantity]) => ({ productId, quantity }));
+};
+
 export async function registrarVentaTx(tx: Prisma.TransactionClient, venta: VentaTxInput) {
   const { branchId, items, paymentMethod, performedBy, customerId, reference } = venta;
 
-  // 0. Validar y descontar stock ANTES de crear la cabecera (fail fast).
-  //    El updateMany condicional evita TOCTOU: solo descuenta si hay stock suficiente.
-  for (const item of items) {
-    const updateResult = await tx.branchInventory.updateMany({
-      where: {
-        branchId,
-        productId: item.productId,
-        stock: { gte: item.quantity },
-      },
-      data: { stock: { decrement: item.quantity } },
+  // 0. Descontar stock ANTES de crear la cabecera (fail fast). Una sentencia para
+  //    todo el lote: dos combinaciones del mismo producto suman antes (no pueden
+  //    ser dos filas del mismo UPDATE). El decremento condicional evita TOCTOU:
+  //    solo descuenta si alcanza. Con un viaje por ítem, 30 productos agotaban el
+  //    presupuesto de la transacción (ver `STOCK_TRANSACTION_TIMEOUT_MS`).
+  const totales = totalesPorProducto(items);
+  const lote = totales.map((item) => Prisma.sql`(${item.productId}::int, ${item.quantity}::int)`);
+  const descontadas = await tx.$executeRaw`
+    UPDATE "BranchInventory" AS bi
+    SET "stock" = bi."stock" - lote."quantity", "lastUpdated" = NOW()
+    FROM (VALUES ${Prisma.join(lote)}) AS lote("productId", "quantity")
+    WHERE bi."branchId" = ${branchId}::int
+      AND bi."productId" = lote."productId"
+      AND bi."stock" >= lote."quantity"
+  `;
+  if (descontadas !== totales.length) {
+    // Camino raro (una fila no alcanzaba o no existe): una lectura para nombrarla.
+    const filas = await tx.branchInventory.findMany({
+      where: { branchId, productId: { in: totales.map((item) => item.productId) } },
+      select: { productId: true, stock: true },
     });
-
-    if (updateResult.count === 0) {
-      // Either no inventory row or stock < quantity. El nombre se lee por fuera
-      // de la transacción: es el mismo camino que tenía `registerSale`.
-      const product = await prisma.product.findUnique({
-        where: { id: item.productId },
-        select: { name: true },
-      });
-      throw new Error(
-        `Stock insuficiente para "${product?.name ?? item.productId}" en la sucursal seleccionada. Disponible: 0 o menos que solicitado.`
-      );
-    }
+    const stockPorId = new Map(filas.map((fila) => [fila.productId, fila.stock]));
+    const sinStock = totales.find((item) => (stockPorId.get(item.productId) ?? 0) < item.quantity);
+    const product = await tx.product.findUnique({
+      where: { id: sinStock?.productId ?? 0 },
+      select: { name: true },
+    });
+    // Mismo mensaje que antes: se lee por fuera del camino feliz.
+    throw new Error(
+      `Stock insuficiente para "${product?.name ?? sinStock?.productId}" en la sucursal seleccionada. Disponible: 0 o menos que solicitado.`
+    );
   }
 
   // 1. Cabecera de la venta.

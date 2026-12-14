@@ -13,7 +13,8 @@ const mockProductUpdate = jest.fn();
 const mockSaleItemFindMany = jest.fn();
 const mockSaleFindMany = jest.fn();
 const mockSaleCount = jest.fn();
-const mockBranchInventoryUpdateMany = jest.fn();
+// Descuento por lote de BranchInventory: devuelve las filas que alcanzaron.
+const mockExecuteRaw: jest.Mock = jest.fn(async () => 1);
 const mockCustomerUpdate = jest.fn();
 // Reserva derivada (R1): lo reservado se lee bajo el lock de la fila de stock.
 const mockExecuteRawUnsafe: jest.Mock = jest.fn(async () => undefined);
@@ -45,9 +46,9 @@ jest.mock("@/lib/prisma", () => ({
         product: {
           update: (...args: unknown[]) => mockProductUpdate(...args),
           findMany: (...args: unknown[]) => mockTxProductFindMany(...args),
+          findUnique: (...args: unknown[]) => mockProductFindUnique(...args),
         },
         branchInventory: {
-          updateMany: (...args: unknown[]) => mockBranchInventoryUpdateMany(...args),
           findMany: (...args: unknown[]) => mockTxBranchInventoryFindMany(...args),
         },
         pedidoItem: {
@@ -62,6 +63,7 @@ jest.mock("@/lib/prisma", () => ({
         customer: {
           update: (...args: unknown[]) => mockCustomerUpdate(...args),
         },
+        $executeRaw: (...args: unknown[]) => mockExecuteRaw(...args),
         $executeRawUnsafe: (...args: unknown[]) => mockExecuteRawUnsafe(...args),
       };
       return callback(tx);
@@ -86,7 +88,8 @@ describe("registerSale Server Action - Stock Validation", () => {
     mockBranchFindFirst.mockResolvedValue({ id: 1 });
     mockProductFindUnique.mockResolvedValue({ id: 1, name: "Producto test" });
     mockSaleCreate.mockResolvedValue({ id: 1, date: new Date(), totalAmount: 150, createdAt: new Date(), updatedAt: new Date() });
-    mockBranchInventoryUpdateMany.mockResolvedValue({ count: 0 });
+    mockExecuteRaw.mockResolvedValueOnce(0);
+    mockTxBranchInventoryFindMany.mockResolvedValueOnce([{ productId: 1, stock: 0 }]);
 
     const result = await registerSale({
       branchId: 1,
@@ -121,9 +124,12 @@ describe("registerSale Server Action - Stock Validation", () => {
       // extra lookup for the failing product name inside the transaction
       .mockResolvedValueOnce({ id: 2, name: "Producto B" });
     mockSaleCreate.mockResolvedValue({ id: 1, date: new Date(), totalAmount: 150, createdAt: new Date(), updatedAt: new Date() });
-    mockBranchInventoryUpdateMany
-      .mockResolvedValueOnce({ count: 1 })
-      .mockResolvedValueOnce({ count: 0 });
+    // Lote de 2 productos: solo 1 fila alcanzó; el camino raro nombra al otro.
+    mockExecuteRaw.mockResolvedValueOnce(1);
+    mockTxBranchInventoryFindMany.mockResolvedValueOnce([
+      { productId: 1, stock: 10 },
+      { productId: 2, stock: 3 },
+    ]);
 
     const result = await registerSale({
       branchId: 1,
@@ -150,7 +156,7 @@ describe("registerSale Server Action - Stock Validation", () => {
       .mockResolvedValueOnce({ id: 1, name: "Producto A" })
       .mockResolvedValueOnce({ id: 2, name: "Producto B" });
 
-    mockBranchInventoryUpdateMany.mockResolvedValue({ count: 1 });
+    mockExecuteRaw.mockResolvedValueOnce(2);
     mockSaleCreate.mockResolvedValue(mockSale);
     mockSaleItemCreateMany.mockResolvedValue({ count: 2 });
     mockProductUpdate.mockResolvedValue({});
@@ -289,7 +295,7 @@ describe("registerSale Server Action - Payment Method Logic", () => {
   function setupSuccessfulSale() {
     mockBranchFindFirst.mockResolvedValue({ id: 1 });
     mockProductFindUnique.mockResolvedValue({ id: 1, name: "Producto Test" });
-    mockBranchInventoryUpdateMany.mockResolvedValue({ count: 1 });
+    mockExecuteRaw.mockResolvedValue(1);
     mockSaleCreate.mockResolvedValue({ id: 1, date: new Date(), totalAmount: 500, createdAt: new Date(), updatedAt: new Date() });
     mockSaleItemCreateMany.mockResolvedValue({ count: 1 });
     mockProductUpdate.mockResolvedValue({});
@@ -469,7 +475,7 @@ describe("registerSale respeta lo reservado (R1)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockBranchFindFirst.mockResolvedValue({ id: 3 });
-    mockBranchInventoryUpdateMany.mockResolvedValue({ count: 1 });
+    mockExecuteRaw.mockResolvedValue(1);
     mockSaleCreate.mockResolvedValue({ id: 7, date: new Date(), totalAmount: 0 });
     mockSaleItemCreateMany.mockResolvedValue({ count: 1 });
   });
@@ -493,7 +499,7 @@ describe("registerSale respeta lo reservado (R1)", () => {
     expect(result.error).toContain("disponible 1");
     expect(result.error).toContain("la venta pide 2");
     // Nada escrito: ni descuento de stock, ni cabecera, ni ítems.
-    expect(mockBranchInventoryUpdateMany).not.toHaveBeenCalled();
+    expect(mockExecuteRaw).not.toHaveBeenCalled();
     expect(mockSaleCreate).not.toHaveBeenCalled();
     expect(mockSaleItemCreateMany).not.toHaveBeenCalled();
   });
@@ -511,18 +517,15 @@ describe("registerSale respeta lo reservado (R1)", () => {
     });
 
     expect(result.success).toBe(true);
-    expect(mockBranchInventoryUpdateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ branchId: 3, productId: 10, stock: { gte: 1 } }),
-      })
-    );
+    // El descuento es una sola sentencia por lote (BranchInventory).
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
   });
 
   it("sin reservas, el mensaje de stock insuficiente sigue siendo el de siempre", async () => {
     mockProductFindUnique.mockResolvedValue({ id: 10, name: "Campera" });
     mockTxBranchInventoryFindMany.mockResolvedValue([{ productId: 10, stock: 1 }]);
     mockPedidoItemGroupBy.mockResolvedValue([]);
-    mockBranchInventoryUpdateMany.mockResolvedValue({ count: 0 });
+    mockExecuteRaw.mockResolvedValueOnce(0);
 
     const result = await registerSale({
       branchId: 3,

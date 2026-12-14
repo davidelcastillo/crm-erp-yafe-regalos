@@ -20,6 +20,7 @@ S4. Ninguna validación queda más laxa: combinación inexistente o insuficiente
 | T2 | S1, S4 | Servidor: lectura de combinaciones + movimientos y ventas por combinación + R1 por combinación | hecho (`68d388b`) |
 | T3 | S2 | UI: entrada/salida, traslado y venta piden cantidad por combinación | hecho (StockAdjustmentModal, MoveStockModal, AddSaleButton) |
 | T4 | S3, S4 | Verificación contra Postgres real de descuentos por combinación | hecho (27/27 integración, 92/92 unitarias, tsc 0) |
+| T5 | S4 | Venta de ~30 ítems con prendas con talles falla: `registerSale` sin timeout y con viajes por producto/combinación | hecho |
 
 ## Log
 
@@ -32,3 +33,11 @@ L3: causa del bug de 31 ítems = transacción interactiva con ~2 viajes por íte
 L4: T2 y T3 cerrados. Cómo se ve el selector: «Elegí la cantidad de cada talle. El stock por talle es el total del producto, no de esta sucursal.» con una línea por combinación (stock en «N u.» e input de 44px+).
 
 L5: deudas detectadas y NO resueltas: (a) `PrendaTalle` guarda stock por producto, no por sucursal; (b) `purchase.ts`, `moveStockBetweenBranches` y `assignStockToBranch` mueven stock sin tocar `PrendaTalle`; (c) `PedidoItem` no tiene talle, así que cobrar un pedido de prenda con talles deja el movimiento con talle nulo y la combinación desincronizada.
+
+L6 (dueño, textual): «hoy me ocurrio un error mientras cargaba una venta de aprox 30 productos que incluia varias prendas con talles y quizas sea por eso, adicional nose porque en movimientos ventas y demas, cuando selecciono una prenda para ponerle el talle, me sale como si habria 2 unidades pero en inventarios me sale 1 unidad»
+
+L7: causa sospechada de la venta: `sale.ts:124` abre la transacción sin timeout (5 s) y hace un lock por producto (`verificarDisponible`) y un `updateMany` por combinación (`moverCombinaciones`, `reserva.ts:198`). Las 2 unidades vs 1: `PrendaTalle` es por producto (todo el sistema) y el inventario muestra `BranchInventory` por sucursal (deuda L5-a).
+
+L8: causa CONFIRMADA con los logs de producción de Vercel (3 reintentos de `POST /ventas`): `prisma.branchInventory.updateMany(): Transaction API error: Transaction not found` = la transacción interactiva venció a los 5 s. Arreglo: presupuesto de 20 s en venta, pedido y compra, y descuento de `BranchInventory` y `PrendaTalle` en una sentencia por lote con guarda. Viajes con 30 ítems: 78 → 40 (quedan 30 locks por producto por R1). RED/GREEN contra Postgres real (sale.movements, 4/4) y 6 suites de integración 32/32.
+
+L9: pendiente con el mismo defecto: `stockControl.ts:328` (cierre de control de stock, bucle por ítem sin presupuesto) y `purchase.ts:50` (un upsert por ítem).

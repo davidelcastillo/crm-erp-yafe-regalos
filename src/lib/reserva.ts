@@ -204,30 +204,45 @@ export async function moverCombinaciones(
   const signo = opciones.signo;
   if (pedidas.length === 0 || signo === undefined) return;
 
-  for (const pedida of pedidas) {
-    const where = { productId: pedida.productId, talle: pedida.talle, variante: pedida.variante };
-    const resultado = await tx.prendaTalle.updateMany({
-      where: signo === 1 ? where : { ...where, cantidad: { gte: pedida.cantidad } },
-      data: {
-        cantidad:
-          signo === 1 ? { increment: pedida.cantidad } : { decrement: pedida.cantidad },
-      },
-    });
-    if (resultado.count > 0) continue;
+  // Una sentencia para todo el lote de combinaciones: un viaje por combinación
+  // agotaba el presupuesto de la venta con ~30 ítems. Descontar exige
+  // `cantidad >= pedida` en la misma sentencia: no queda saldo negativo.
+  const lote = pedidas.map(
+    (pedida) =>
+      Prisma.sql`(${pedida.productId}::int, ${pedida.talle}::text, ${pedida.variante}::text, ${pedida.cantidad}::int)`
+  );
+  const operacion =
+    signo === 1
+      ? Prisma.sql`pt."cantidad" + lote."cantidad"`
+      : Prisma.sql`pt."cantidad" - lote."cantidad"`;
+  const guarda = signo === 1 ? Prisma.empty : Prisma.sql`AND pt."cantidad" >= lote."cantidad"`;
+  const movidas = await tx.$executeRaw`
+    UPDATE "PrendaTalle" AS pt
+    SET "cantidad" = ${operacion}
+    FROM (VALUES ${Prisma.join(lote)}) AS lote("productId", "talle", "variante", "cantidad")
+    WHERE pt."productId" = lote."productId"
+      AND pt."talle" = lote."talle"
+      AND pt."variante" = lote."variante"
+      ${guarda}
+  `;
+  if (movidas === pedidas.length) return;
 
-    // Camino de error: una lectura para nombrar el disponible real.
-    const fila = await tx.prendaTalle.findUnique({
-      where: { productId_talle_variante: where },
-      select: { cantidad: true },
-    });
-    throw new Error(
-      mensajeInsuficiente(
-        await nombreProducto(tx, pedida.productId),
-        pedida,
-        fila?.cantidad ?? 0
-      )
-    );
-  }
+  // Camino de error: una lectura para nombrar la combinación y el disponible real.
+  // Descontar falla si no alcanza; ingresar falla si la combinación no existe.
+  const stock = await stockPorCombinacion(tx, [...new Set(pedidas.map((p) => p.productId))]);
+  const pendiente =
+    pedidas.find((pedida) =>
+      signo === 1
+        ? disponibleDe(stock, pedida) === undefined
+        : (disponibleDe(stock, pedida) ?? 0) < pedida.cantidad
+    ) ?? pedidas[0];
+  throw new Error(
+    mensajeInsuficiente(
+      await nombreProducto(tx, pendiente.productId),
+      pendiente,
+      disponibleDe(stock, pendiente) ?? 0
+    )
+  );
 }
 
 /**

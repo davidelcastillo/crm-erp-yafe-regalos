@@ -97,7 +97,7 @@ export async function registerPurchase(data: unknown) {
       });
 
       return { purchase, items: createdItems, totalAmount };
-    });
+    }, { timeout: PURCHASE_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 });
 
     // Revalidate cache
     revalidatePath("/compras");

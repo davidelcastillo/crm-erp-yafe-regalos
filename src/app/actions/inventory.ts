@@ -18,6 +18,7 @@ import {
 import { exportInventorySchema } from "@/lib/validations/export";
 import { sortProducts } from "@/lib/product-order";
 import { moverCombinaciones, verificarDisponible } from "@/lib/reserva";
+import { STOCK_TRANSACTION_TIMEOUT_MS } from "@/lib/sale-registration";
 import {
   buildExportFileName,
   generateProductsPdf,
@@ -899,7 +900,7 @@ export async function moveStockBatchBetweenBranches(data: unknown) {
  * decremento) lo agotaba y el catch devolvía el error genérico (P2028). Mismo
  * criterio que `purchase.ts`.
  */
-const ADJUST_STOCK_TRANSACTION_TIMEOUT_MS = 20_000;
+const ADJUST_STOCK_TRANSACTION_TIMEOUT_MS = STOCK_TRANSACTION_TIMEOUT_MS;
 
 /**
  * ENTRADA o SALIDA de stock de un lote de productos en UNA sucursal: la forma
