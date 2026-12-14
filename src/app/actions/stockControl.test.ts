@@ -26,6 +26,9 @@ const mockTxBranchInventoryFindMany: jest.Mock = jest.fn(async () => []);
 const mockTxProductFindMany: jest.Mock = jest.fn(async () => []);
 const mockPedidoItemGroupBy: jest.Mock = jest.fn(async () => []);
 const mockExecuteRawUnsafe: jest.Mock = jest.fn(async () => undefined);
+// Ajuste de stock del cierre en una sola sentencia (SQL crudo, tagged template).
+const mockTxExecuteRaw = jest.fn<Promise<number>, unknown[]>(async () => 1);
+const mockBranchMovementCreateMany: jest.Mock = jest.fn(async () => ({ count: 0 }));
 const mockBranchInventoryUpsert = jest.fn();
 const mockBranchMovementCreate = jest.fn();
 const mockStockControlFindFirst = jest.fn();
@@ -51,7 +54,11 @@ const mockTransaction = jest.fn(
         findUnique: jest.fn(async () => null),
       },
       $executeRawUnsafe: (...args: unknown[]) => mockExecuteRawUnsafe(...args),
-      branchMovement: { create: (...args: unknown[]) => mockBranchMovementCreate(...args) },
+      $executeRaw: (...args: unknown[]) => mockTxExecuteRaw(...args),
+      branchMovement: {
+        create: (...args: unknown[]) => mockBranchMovementCreate(...args),
+        createMany: (...args: unknown[]) => mockBranchMovementCreateMany(...args),
+      },
       stockControl: {
         updateMany: (...args: unknown[]) => mockStockControlUpdateMany(...args),
         update: (...args: unknown[]) => mockStockControlUpdate(...args),
@@ -99,6 +106,7 @@ beforeEach(() => {
   mockBranchMovementCreate.mockResolvedValue({ id: 1 });
   mockStockControlUpdateMany.mockResolvedValue({ count: 1 });
   mockStockControlItemUpdateMany.mockResolvedValue({ count: 1 });
+  mockBranchMovementCreateMany.mockResolvedValue({ count: 1 });
 });
 
 // ===========================================================================
@@ -433,6 +441,12 @@ describe("closeStockControl", () => {
     mockTxProductFindMany.mockResolvedValue([]);
   });
 
+  // El ajuste de stock es una sola sentencia; el lock de R1 va por otro camino.
+  const escriturasDeStock = () =>
+    mockTxExecuteRaw.mock.calls.filter(([strings]) =>
+      String(strings).includes('INSERT INTO "BranchInventory"')
+    );
+
   it("exige motivo cuando hay diferencias aceptadas y no toca Prisma", async () => {
     mockStockControlFindUnique.mockResolvedValue(controlConDiferencias());
 
@@ -457,24 +471,27 @@ describe("closeStockControl", () => {
     });
 
     expect(result.success).toBe(true);
-    // Stock absoluto (no incremento) y un ADJUSTMENT con la diferencia firmada.
-    expect(mockBranchInventoryUpsert).toHaveBeenCalledTimes(1);
-    expect(mockBranchInventoryUpsert).toHaveBeenCalledWith({
-      where: { branchId_productId: { branchId: 2, productId: 11 } },
-      create: { branchId: 2, productId: 11, stock: 7 },
-      update: { stock: 7 },
-    });
-    // Pendientes y diferencia 0 no generan movimiento.
-    expect(mockBranchMovementCreate).toHaveBeenCalledTimes(1);
-    expect(mockBranchMovementCreate).toHaveBeenCalledWith({
-      data: {
-        productId: 11,
-        branchId: 2,
-        movementType: "ADJUSTMENT",
-        quantity: -3,
-        reference: "CONTROL-7",
-        performedBy: "test@feria.test",
-      },
+    // Stock absoluto (no incremento): un solo INSERT ... ON CONFLICT por lote con lo contado.
+    expect(escriturasDeStock()).toHaveLength(1);
+    const [strings, ...valores] = escriturasDeStock()[0];
+    expect(String(strings)).toContain('ON CONFLICT');
+    // El lote va en un único `Prisma.join`: un único valor, con (sucursal, producto, contado).
+    expect(valores).toHaveLength(1);
+    expect((valores[0] as { values: unknown[] }).values).toEqual([2, 11, 7]);
+    // Pendientes y diferencia 0 no generan movimiento; el aceptado genera un ADJUSTMENT firmado.
+    expect(mockBranchMovementCreate).not.toHaveBeenCalled();
+    expect(mockBranchMovementCreateMany).toHaveBeenCalledTimes(1);
+    expect(mockBranchMovementCreateMany).toHaveBeenCalledWith({
+      data: [
+        {
+          productId: 11,
+          branchId: 2,
+          movementType: "ADJUSTMENT",
+          quantity: -3,
+          reference: "CONTROL-7",
+          performedBy: "test@feria.test",
+        },
+      ],
     });
     // El cierre se reclama con una guarda: solo cierra si sigue en DRAFT.
     expect(mockStockControlUpdateMany).toHaveBeenCalledWith({
@@ -505,8 +522,8 @@ describe("closeStockControl", () => {
     if (result.success) return;
     expect(result.error).toContain("reservado 9 por pedidos");
     expect(result.error).toContain("el ajuste pide 3");
-    expect(mockBranchInventoryUpsert).not.toHaveBeenCalled();
-    expect(mockBranchMovementCreate).not.toHaveBeenCalled();
+    expect(escriturasDeStock()).toHaveLength(0);
+    expect(mockBranchMovementCreateMany).not.toHaveBeenCalled();
     expect(mockStockControlUpdateMany).not.toHaveBeenCalled();
   });
 
@@ -533,7 +550,7 @@ describe("closeStockControl", () => {
     expect(result.success).toBe(true);
     // Ajustar hacia arriba no puede sacarle la unidad a ningún pedido.
     expect(mockPedidoItemGroupBy).not.toHaveBeenCalled();
-    expect(mockBranchInventoryUpsert).toHaveBeenCalledTimes(1);
+    expect(escriturasDeStock()).toHaveLength(1);
   });
 
   it("una baja aceptada entra si el stock alcanza para los pedidos (R1)", async () => {
@@ -548,7 +565,7 @@ describe("closeStockControl", () => {
     expect(result.success).toBe(true);
     // Solo el ítem aceptado que baja se consulta; la pendiente y la diferencia 0 no.
     expect(mockPedidoItemGroupBy).toHaveBeenCalledTimes(1);
-    expect(mockBranchInventoryUpsert).toHaveBeenCalledTimes(1);
+    expect(escriturasDeStock()).toHaveLength(1);
   });
 
   it("no ajusta nada si otro proceso cerró el control primero", async () => {
@@ -559,8 +576,8 @@ describe("closeStockControl", () => {
     const result = await closeStockControl({ controlId: 7, reason: "Rotura en depósito" });
 
     expect(result).toEqual({ success: false, error: "El control ya está cerrado" });
-    expect(mockBranchInventoryUpsert).not.toHaveBeenCalled();
-    expect(mockBranchMovementCreate).not.toHaveBeenCalled();
+    expect(escriturasDeStock()).toHaveLength(0);
+    expect(mockBranchMovementCreateMany).not.toHaveBeenCalled();
   });
 
   it("registra un sobrante aceptado con la diferencia positiva", async () => {
@@ -583,8 +600,8 @@ describe("closeStockControl", () => {
 
     await closeStockControl({ controlId: 8, reason: "Apareció mercadería" });
 
-    expect(mockBranchMovementCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({ quantity: 4, reference: "CONTROL-8" }),
+    expect(mockBranchMovementCreateMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ quantity: 4, reference: "CONTROL-8" })],
     });
   });
 

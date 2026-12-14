@@ -21,7 +21,7 @@ S4. Ninguna validación queda más laxa: combinación inexistente o insuficiente
 | T3 | S2 | UI: entrada/salida, traslado y venta piden cantidad por combinación | hecho (StockAdjustmentModal, MoveStockModal, AddSaleButton) |
 | T4 | S3, S4 | Verificación contra Postgres real de descuentos por combinación | hecho (27/27 integración, 92/92 unitarias, tsc 0) |
 | T5 | S4 | Venta de ~30 ítems con prendas con talles falla: `registerSale` sin timeout y con viajes por producto/combinación | hecho |
-| T6 | S4 | Cierre de control de stock (`stockControl.ts:328`): bucle por ítem sin presupuesto de transacción | en curso |
+| T6 | S4 | Cierre de control de stock (`stockControl.ts:328`): bucle por ítem sin presupuesto de transacción | hecho |
 
 ## Log
 
@@ -44,3 +44,5 @@ L8: causa CONFIRMADA con los logs de producción de Vercel (3 reintentos de `POS
 L9: pendiente con el mismo defecto: `stockControl.ts:328` (cierre de control de stock, bucle por ítem sin presupuesto) y `purchase.ts:50` (un upsert por ítem).
 
 L10 (dueño, textual): «Anda subiendo eso a produccion y mientras arreglemeos el cierre de control de stock». Venta de 30 ítems subida (`5cbefec`).
+
+L11: T6 hecho. El cierre ya tenía `timeout: 30_000`; el defecto eran los viajes por ítem (50 upserts + 50 creates + 25 locks para 50 aceptados). Ahora 6 sentencias, presupuesto compartido de 20 s. `verificarDisponible` toma los locks de R1 en un solo viaje (lo usan también venta e inventario). Verificado contra Postgres real: 4 suites 19/19; unitarias 139/139; tsc y eslint 0.

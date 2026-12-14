@@ -2,8 +2,10 @@
 "use server";
 import { requireAdmin } from "@/lib/auth-guard";
 
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseArray, parseObject } from "@/lib/parse-prisma";
+import { STOCK_TRANSACTION_TIMEOUT_MS } from "@/lib/sale-registration";
 import { sortProducts } from "@/lib/product-order";
 import type {
   StockControlDecision,
@@ -358,37 +360,34 @@ export async function closeStockControl(data: unknown) {
       });
       if (claimed.count === 0) throw new AlreadyClosedError();
 
-      for (const item of accepted) {
-        await tx.branchInventory.upsert({
-          where: {
-            branchId_productId: {
-              branchId: control.branchId,
-              productId: item.productId,
-            },
-          },
-          create: {
-            branchId: control.branchId,
-            productId: item.productId,
-            stock: item.countedStock,
-          },
-          update: { stock: item.countedStock },
-        });
+      // Un viaje para todo el ajuste de stock (valor absoluto, igual que el upsert
+      // por ítem de antes) y otro para los movimientos. Con un viaje por ítem, 50
+      // aceptados agotaban el presupuesto de la transacción interactiva.
+      if (accepted.length > 0) {
+        const lote = accepted.map(
+          (item) =>
+            Prisma.sql`(${control.branchId}::int, ${item.productId}::int, ${item.countedStock}::int, NOW())`
+        );
+        // `lastUpdated` es @updatedAt: en SQL crudo se escribe a mano.
+        await tx.$executeRaw`
+          INSERT INTO "BranchInventory" ("branchId", "productId", "stock", "lastUpdated")
+          VALUES ${Prisma.join(lote)}
+          ON CONFLICT ("branchId", "productId")
+          DO UPDATE SET "stock" = EXCLUDED."stock", "lastUpdated" = NOW()
+        `;
 
-        await tx.branchMovement.create({
-          data: {
+        await tx.branchMovement.createMany({
+          data: accepted.map((item) => ({
             productId: item.productId,
             branchId: control.branchId,
-            movementType: "ADJUSTMENT",
+            movementType: "ADJUSTMENT" as const,
             quantity: item.countedStock - item.systemStock,
             reference: `CONTROL-${control.id}`,
             performedBy: auth.email,
-          },
+          })),
         });
       }
-      // El cierre ajusta de a un producto aceptado: con un control grande y la
-      // base remota, el default de 5 s no alcanza. Los límites son explícitos
-      // para que el fallo no vuelva a ser un "Error al cerrar" genérico.
-    }, { timeout: 30_000, maxWait: 10_000 });
+    }, { timeout: STOCK_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 });
 
     revalidateStockViews();
 

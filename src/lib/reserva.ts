@@ -43,6 +43,23 @@ export async function bloquearStockInventario(
 }
 
 /**
+ * Locks de varios productos de la sucursal en un solo viaje, en orden ascendente:
+ * dos lotes que se cruzan toman los locks en el mismo orden y no se traban.
+ */
+async function bloquearStockInventarioLote(
+  tx: Prisma.TransactionClient,
+  productIds: number[],
+  branchId: number
+): Promise<void> {
+  if (productIds.length === 0) return;
+  // Los ids son enteros validados por los callers (zod); el literal evita un
+  // parámetro por producto. El ORDER BY de la subconsulta fija el orden del lock.
+  await tx.$executeRawUnsafe(
+    `SELECT pg_advisory_xact_lock(p, ${branchId}) FROM (SELECT unnest(ARRAY[${productIds.join(",")}]::int[]) AS p ORDER BY p) AS locks`
+  );
+}
+
+/**
  * Lo reservado por pedidos `RESERVADO`, por producto. `branchId` acota a una
  * sucursal (lo que hace el alta de pedido) y `productIds` al producto que
  * interesa; sin filtros suma todo el sistema, que es lo que mira la ficha.
@@ -271,9 +288,9 @@ export async function verificarDisponible(
     );
   }
   const productIds = [...pedidoPorProducto.keys()].sort((a, b) => a - b);
-  for (const productId of productIds) {
-    await bloquearStockInventario(tx, productId, opciones.branchId);
-  }
+  // Un viaje para todos los locks: con un viaje por producto, un ajuste grande
+  // agotaba el presupuesto de la transacción (T6).
+  await bloquearStockInventarioLote(tx, productIds, opciones.branchId);
 
   const reservado = await reservadoPorProducto(tx, {
     branchId: opciones.branchId,
